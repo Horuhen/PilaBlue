@@ -18,6 +18,17 @@ public sealed class StateStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_EntryWithoutNewFields_DefaultsToBluetoothNoGroup()
+    {
+        var path = dir.File("state.json");
+        File.WriteAllText(path, """{"Devices":[{"DeviceId":"a","Name":"A","Kind":"Mouse","LastPercent":40,"IsConnected":true}]}""");
+        var e = Assert.Single(StateStore.Load(path).Devices);
+        Assert.Equal(DeviceTransport.Bluetooth, e.Transport);
+        Assert.Null(e.GroupId);
+        Assert.Null(e.MergeCandidate);
+    }
+
+    [Fact]
     public void StateStore_MissingFile_ReturnsEmptyState()
         => Assert.Empty(StateStore.Load(dir.File("nope.json")).Devices);
 

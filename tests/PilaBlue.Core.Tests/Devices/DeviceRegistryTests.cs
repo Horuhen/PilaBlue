@@ -30,16 +30,121 @@ public class DeviceRegistryTests
         Assert.Equal(NotificationKind.Connected, reg.Apply(Mouse(60), false, settings).Notify);
     }
 
+    private static BatteryReading Rx(int? percent, bool connected = true, string id = "rx1", string name = "R5 Ultra Mouse 2.4G")
+        => new(id, name, DeviceKind.Mouse, percent, null, connected, DeviceTransport.Receiver);
+
     [Fact]
-    public void Disconnect_LeavesWidgetAndNotifiesDisconnected()
+    public void Disconnect_LeavesWidgetAndHoldsNotification()
     {
         var reg = new DeviceRegistry(new DeviceState());
         reg.Apply(Mouse(60), true, settings);
         var change = reg.Apply(Mouse(60, connected: false), false, settings);
-        Assert.Equal(NotificationKind.Disconnected, change.Notify);
+        Assert.Null(change.Notify);
+        Assert.True(change.DisconnectPending);
         Assert.True(change.WidgetChanged);
         Assert.False(change.Device.ShownInWidget);
         Assert.Empty(reg.WidgetDevices);
+    }
+
+    [Fact]
+    public void Disconnect_IsPendingThenConfirmed()
+    {
+        var reg = new DeviceRegistry(new DeviceState());
+        reg.Apply(Mouse(60), true, settings);
+        Assert.True(reg.Apply(Mouse(60, connected: false), false, settings).DisconnectPending);
+        Assert.Equal(NotificationKind.Disconnected, reg.ConfirmDisconnect("dev1", settings));
+        Assert.Null(reg.ConfirmDisconnect("dev1", settings));
+    }
+
+    [Fact]
+    public void QuickReconnect_NoNotifications()
+    {
+        var reg = new DeviceRegistry(new DeviceState());
+        reg.Apply(Mouse(60), true, settings);
+        reg.Apply(Mouse(60, connected: false), false, settings);
+        Assert.Null(reg.Apply(Mouse(60), false, settings).Notify);
+        Assert.Null(reg.ConfirmDisconnect("dev1", settings));
+    }
+
+    [Fact]
+    public void ModeSwitch_BluetoothToReceiver_SingleGroupNoNotifications()
+    {
+        var reg = new DeviceRegistry(new DeviceState());
+        reg.Apply(Mouse(38), true, settings);
+        var off = reg.Apply(Mouse(38, connected: false), false, settings);
+        Assert.Null(off.Notify);
+        var on = reg.Apply(Rx(37), false, settings);
+        Assert.Null(on.Notify);
+        var g = Assert.Single(reg.Groups);
+        Assert.Equal("dev1", g.DeviceId);
+        Assert.Equal("R5 Ultra Mouse", g.Name);
+        Assert.Equal(37, g.Percent);
+        Assert.Equal(DeviceTransport.Receiver, g.Transport);
+        Assert.True(g.IsConnected);
+        Assert.Null(reg.ConfirmDisconnect("dev1", settings));
+    }
+
+    [Fact]
+    public void SeparatedReceiver_TwoGroups()
+    {
+        settings.SeparatedDevices.Add("rx1");
+        var reg = new DeviceRegistry(new DeviceState());
+        reg.Apply(Mouse(38, connected: false), true, settings);
+        reg.Apply(Rx(37), true, settings);
+        Assert.Equal(2, reg.Groups.Count);
+    }
+
+    [Fact]
+    public void Relink_AfterSeparating_SplitsGroup()
+    {
+        var reg = new DeviceRegistry(new DeviceState());
+        reg.Apply(Mouse(38, connected: false), true, settings);
+        reg.Apply(Rx(37), true, settings);
+        Assert.Single(reg.Groups);
+        settings.SeparatedDevices.Add("rx1");
+        Assert.True(reg.Relink(settings));
+        Assert.Equal(2, reg.Groups.Count);
+    }
+
+    [Fact]
+    public void RestoredFromStateOnly_DoesNotBlockLinking()
+    {
+        var state = new DeviceState();
+        state.Devices.Add(new DeviceStateEntry("bt_old", "R5 Ultra Mouse", DeviceKind.Mouse, 50, false));
+        var reg = new DeviceRegistry(state);
+        reg.Apply(Mouse(38, connected: false), true, settings);
+        reg.Apply(Rx(37), true, settings);
+        Assert.Contains(reg.Groups, g => g.DeviceId == "dev1" && g.Percent == 37);
+        Assert.Contains(reg.Groups, g => g.DeviceId == "bt_old");
+        Assert.Equal(2, reg.Groups.Count);
+    }
+
+    [Fact]
+    public void GroupMuteUsesGroupId()
+    {
+        settings.Notifications.PerDevice["dev1"] = new DeviceMute { Connected = true };
+        var reg = new DeviceRegistry(new DeviceState());
+        reg.Apply(Mouse(38, connected: false), true, settings);
+        reg.Apply(Rx(37, connected: false), true, settings);
+        Assert.Null(reg.Apply(Rx(37), false, settings).Notify);
+    }
+
+    [Fact]
+    public void Snapshot_WritesTransportGroupAndCandidate()
+    {
+        var reg = new DeviceRegistry(new DeviceState());
+        reg.Apply(Mouse(38, connected: false), true, settings);
+        reg.Apply(Rx(37), true, settings);
+        var rx = reg.Snapshot().Devices.Single(e => e.DeviceId == "rx1");
+        Assert.Equal(DeviceTransport.Receiver, rx.Transport);
+        Assert.Equal("dev1", rx.GroupId);
+        Assert.Equal("dev1", rx.MergeCandidate);
+
+        settings.SeparatedDevices.Add("rx1");
+        reg.Relink(settings);
+        var separated = reg.Snapshot().Devices.Single(e => e.DeviceId == "rx1");
+        Assert.Null(separated.GroupId);
+        Assert.Equal("dev1", separated.MergeCandidate);
     }
 
     [Fact]

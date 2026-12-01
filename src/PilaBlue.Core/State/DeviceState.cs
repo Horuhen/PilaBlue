@@ -15,4 +15,7 @@ public sealed record DeviceStateEntry(
     string Name,
     [property: JsonConverter(typeof(TolerantEnumConverter<DeviceKind>))] DeviceKind Kind,
     int? LastPercent,
-    bool IsConnected);
+    bool IsConnected,
+    [property: JsonConverter(typeof(TolerantEnumConverter<DeviceTransport>))] DeviceTransport Transport = DeviceTransport.Bluetooth,
+    string? GroupId = null,
+    string? MergeCandidate = null);
