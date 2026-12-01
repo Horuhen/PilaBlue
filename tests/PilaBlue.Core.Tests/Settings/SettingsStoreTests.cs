@@ -29,6 +29,15 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_FileWithUtf8Bom_IsRead()
+    {
+        // Windows PowerShell 5 and some editors write a byte-order mark.
+        var path = dir.File("settings.json");
+        File.WriteAllText(path, """{"IconStyle":"IconOnly"}""", new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        Assert.Equal(IconStyle.IconOnly, SettingsStore.Load(path).IconStyle);
+    }
+
+    [Fact]
     public void Load_FileLargerThan256KB_ReturnsDefaults()
     {
         var path = dir.File("settings.json");

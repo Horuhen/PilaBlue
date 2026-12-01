@@ -1,12 +1,15 @@
 using System.Globalization;
 using System.Text;
 using PilaBlue.Agent.Bluetooth;
+using PilaBlue.Agent.Notifications;
+using PilaBlue.Agent.Startup;
 using PilaBlue.Agent.Taskbar;
 using PilaBlue.Agent.Theme;
 using PilaBlue.Agent.Widget;
 using PilaBlue.Core;
 using PilaBlue.Core.Devices;
 using PilaBlue.Core.Localization;
+using PilaBlue.Core.Notifications;
 using PilaBlue.Core.Settings;
 using PilaBlue.Core.State;
 using Windows.Win32;
@@ -20,6 +23,7 @@ internal sealed class AgentHost : IDisposable
     private const nuint SaveStateTimer = 10;
     private const nuint RefreshTimer = 11;
     private const nuint ZOrderTimer = 12;
+    private const nuint ReloadTimer = 13;
     private const int MaxTooltipName = 64;
 
     private readonly MessageWindow messages;
@@ -30,6 +34,8 @@ internal sealed class AgentHost : IDisposable
 
     private readonly TaskbarObserver taskbar;
     private readonly WidgetWindow widget;
+    private readonly ToastNotifier toasts = new();
+    private readonly FileSystemWatcher settingsWatcher;
     private bool fullscreen;
     private bool lightTaskbar;
     private bool notifiedNoFit;
@@ -61,6 +67,19 @@ internal sealed class AgentHost : IDisposable
         provider.Start();
         messages.Repeat(RefreshTimer, (uint)Settings.ReadIntervalMinutes * 60_000, provider.RefreshAll);
 
+        settingsWatcher = new FileSystemWatcher(AppPaths.DataDirectory, Path.GetFileName(AppPaths.SettingsFile))
+        {
+            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
+        };
+        FileSystemEventHandler onChange = (_, _) => messages.Post(() => messages.Debounce(ReloadTimer, 300, ReloadSettings));
+        settingsWatcher.Changed += onChange;
+        settingsWatcher.Created += onChange;
+        settingsWatcher.Renamed += (_, _) => onChange(null!, null!);
+        settingsWatcher.EnableRaisingEvents = true;
+
+        WidgetDidNotFit += () => Notify(Strings["Toast.WidgetNoFit.Title"], Strings["Toast.WidgetNoFit.Body"]);
+        _ = StartupTaskManager.ApplyAsync(Settings.StartWithWindows);
+
         Log.Info("Agent", $"started, data={AppPaths.DataDirectory}, language={Strings.Language}");
         Relayout();
     }
@@ -77,7 +96,39 @@ internal sealed class AgentHost : IDisposable
         var change = registry.Apply(reading, isInitialScan, Settings);
         Log.Info("Device", $"{change.Device.Name}: {change.Device.Percent?.ToString(CultureInfo.InvariantCulture) ?? "?"}% connected={change.Device.IsConnected} kind={change.Device.Kind} widget={change.WidgetChanged} notify={change.Notify}");
         if (change.WidgetChanged) Relayout();
+        if (change.Notify is { } kind) NotifyDevice(change.Device, kind);
         messages.Debounce(SaveStateTimer, 2000, SaveState);
+    }
+
+    private void NotifyDevice(TrackedDevice d, NotificationKind kind)
+    {
+        string title = kind switch
+        {
+            NotificationKind.Connected => Strings.Format("Toast.Connected", d.Name),
+            NotificationKind.Disconnected => Strings.Format("Toast.Disconnected", d.Name),
+            _ => Strings.Format("Toast.LowBattery", d.Name, d.Percent ?? 0),
+        };
+        string body = d.Percent is int p ? Strings.Format("Widget.Tooltip.Line", d.Name, p) : Strings.Format("Widget.Tooltip.Unknown", d.Name);
+        toasts.Show(title, body);
+    }
+
+    private void Notify(string title, string body)
+    {
+        if (!Settings.Notifications.MuteAll) toasts.Show(title, body);
+    }
+
+    /// <summary>Applies a settings file written by the panel (or by hand).</summary>
+    private void ReloadSettings()
+    {
+        var previous = Settings;
+        Settings = SettingsStore.Load(AppPaths.SettingsFile);
+        Strings = new Localizer(Settings.Language, CultureInfo.CurrentUICulture);
+        taskbar.SetMonitor(Settings.Widget.MonitorId);
+        if (Settings.ReadIntervalMinutes != previous.ReadIntervalMinutes)
+            messages.Repeat(RefreshTimer, (uint)Settings.ReadIntervalMinutes * 60_000, provider.RefreshAll);
+        if (Settings.StartWithWindows != previous.StartWithWindows) _ = StartupTaskManager.ApplyAsync(Settings.StartWithWindows);
+        Log.Info("Settings", $"reloaded: style={Settings.IconStyle} position={Settings.Widget.Position} language={Strings.Language}");
+        Relayout();
     }
 
     /// <summary>Measure → place → render → show. Cheap enough to call on any change.</summary>
@@ -191,6 +242,7 @@ internal sealed class AgentHost : IDisposable
 
     public void Dispose()
     {
+        settingsWatcher.Dispose();
         provider.Dispose();
         SaveState();
         taskbar.Dispose();

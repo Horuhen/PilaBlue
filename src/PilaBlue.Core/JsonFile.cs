@@ -6,6 +6,8 @@ namespace PilaBlue.Core;
 /// <summary>Defensive JSON file access shared by the settings and state stores.</summary>
 public static class JsonFile
 {
+    private static ReadOnlySpan<byte> Utf8Bom => [0xEF, 0xBB, 0xBF];
+
     /// <summary>
     /// Returns the deserialized value, or <c>null</c> when the file is missing, empty,
     /// larger than <paramref name="maxBytes"/>, unreadable or not valid JSON.
@@ -19,7 +21,9 @@ public static class JsonFile
             if (!file.Exists || file.Length == 0 || file.Length > maxBytes) return null;
             var bytes = File.ReadAllBytes(path);
             if (bytes.Length > maxBytes) return null;
-            return JsonSerializer.Deserialize(bytes, info);
+            ReadOnlySpan<byte> json = bytes;
+            if (json.StartsWith(Utf8Bom)) json = json[3..]; // UTF-8 BOM (Windows PowerShell 5, some editors)
+            return JsonSerializer.Deserialize(json, info);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
