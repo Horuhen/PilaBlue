@@ -63,7 +63,7 @@ internal sealed class PanelPages(SettingsSession session, Func<Localizer> string
             row.Children.Add(glyph);
             row.Children.Add(name);
             row.Children.Add(percent);
-            if (GroupAction([.. members]) is { } action)
+            if (GroupAction(members.ToList()) is { } action)
             {
                 Grid.SetColumn(action, 3);
                 row.Children.Add(action);
@@ -76,7 +76,7 @@ internal sealed class PanelPages(SettingsSession session, Func<Localizer> string
     }
 
     /// <summary>"Separate" for a joined pair, "Join" for a pair the user separated; nothing otherwise.</summary>
-    private Button? GroupAction(IReadOnlyList<DeviceStateEntry> members)
+    private Button? GroupAction(List<DeviceStateEntry> members)
     {
         string? receiverId;
         string label;
