@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PilaBlue.Core/PilaBlue.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PilaBlue.Core.Tests/PilaBlue.Core.Tests.csproj" />
+  </Folder>
+</Solution>
