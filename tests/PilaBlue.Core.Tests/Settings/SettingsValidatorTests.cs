@@ -1,3 +1,4 @@
+using PilaBlue.Core.Devices;
 using PilaBlue.Core.Settings;
 
 namespace PilaBlue.Core.Tests.Settings;
@@ -80,6 +81,40 @@ public class SettingsValidatorTests
         var s = new AppSettings();
         for (int i = 0; i < 300; i++) s.Notifications.PerDevice[$"dev{i}"] = new DeviceMute();
         Assert.Equal(256, SettingsValidator.Normalize(s).Notifications.PerDevice.Count);
+    }
+
+    [Fact]
+    public void Normalize_DeviceIcons_KeepsValidAndDropsInvalid()
+    {
+        var s = new AppSettings();
+        s.DeviceIcons["mouse"] = "Speaker";
+        s.DeviceIcons["bad"] = "Toaster";
+        s.DeviceIcons[""] = "Mouse";
+        s.DeviceIcons[new string('d', 513)] = "Mouse";
+        var icons = SettingsValidator.Normalize(s).DeviceIcons;
+        Assert.Equal(["mouse"], icons.Keys);
+        Assert.Equal("Speaker", icons["mouse"]);
+    }
+
+    [Fact]
+    public void Normalize_NullDeviceIcons_BecomesEmpty()
+        => Assert.Empty(SettingsValidator.Normalize(new AppSettings { DeviceIcons = null! }).DeviceIcons);
+
+    [Fact]
+    public void Normalize_TooManyDeviceIcons_TruncatesTo256()
+    {
+        var s = new AppSettings();
+        for (int i = 0; i < 300; i++) s.DeviceIcons[$"dev{i}"] = "Mouse";
+        Assert.Equal(256, SettingsValidator.Normalize(s).DeviceIcons.Count);
+    }
+
+    [Fact]
+    public void IconFor_OverrideWins_OtherwiseDetected()
+    {
+        var s = new AppSettings();
+        s.DeviceIcons["a"] = "Speaker";
+        Assert.Equal(DeviceKind.Speaker, s.IconFor("a", DeviceKind.Headset));
+        Assert.Equal(DeviceKind.Headset, s.IconFor("b", DeviceKind.Headset));
     }
 
     [Fact]

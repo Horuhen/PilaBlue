@@ -68,7 +68,7 @@ internal static class WidgetRenderer
         var v = IconModel.Compute(d.Percent, d.IsCharging, s);
         var level = Rgb.FromHex(v.ColorHex);
 
-        var glyph = TextMask.Get(Glyph(d.Kind), IconFont, Scale(GlyphSize, dpi), 400);
+        var glyph = TextMask.Get(DeviceGlyphs.For(s.IconFor(d.DeviceId, d.Kind)), IconFont, Scale(GlyphSize, dpi), 400);
         c.BlendMask(glyph, x + ((Scale(GlyphSize, dpi) - glyph.Width) / 2), mid - (glyph.Height / 2), v.ColorTarget == IconColorTarget.Glyph ? level : fg);
         if (v.ColorTarget == IconColorTarget.Glyph) return;
         x += Scale(GlyphSize + GlyphGap, dpi);
@@ -99,15 +99,6 @@ internal static class WidgetRenderer
             c.BlendMask(mask, x + ((bw - mask.Width) / 2), mid - (mask.Height / 2), fg);
         }
     }
-
-    private static string Glyph(DeviceKind kind) => kind switch
-    {
-        DeviceKind.Mouse => "",
-        DeviceKind.Keyboard => "",
-        DeviceKind.Headset => "",
-        DeviceKind.Gamepad => "",
-        _ => "",
-    };
 
     private static int Scale(int logical, uint dpi) => (int)Math.Round(logical * dpi / 96.0);
 }

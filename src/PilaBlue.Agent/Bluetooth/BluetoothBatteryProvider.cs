@@ -187,6 +187,8 @@ internal sealed class BluetoothBatteryProvider(Action<Action> post) : IBatteryPr
         {
             if (c.Contains("Mouse", StringComparison.OrdinalIgnoreCase)) return DeviceKind.Mouse;
             if (c.Contains("Keyboard", StringComparison.OrdinalIgnoreCase)) return DeviceKind.Keyboard;
+            if (c.Contains("Speaker", StringComparison.OrdinalIgnoreCase)) return DeviceKind.Speaker;
+            if (c.Contains("Phone", StringComparison.OrdinalIgnoreCase) && !c.Contains("Headphone", StringComparison.OrdinalIgnoreCase)) return DeviceKind.Phone;
             if (c.Contains("Gaming", StringComparison.OrdinalIgnoreCase) || c.Contains("Gamepad", StringComparison.OrdinalIgnoreCase)) return DeviceKind.Gamepad;
             if (c.Contains("Audio", StringComparison.OrdinalIgnoreCase) || c.Contains("Headset", StringComparison.OrdinalIgnoreCase) || c.Contains("Headphone", StringComparison.OrdinalIgnoreCase)) return DeviceKind.Headset;
         }

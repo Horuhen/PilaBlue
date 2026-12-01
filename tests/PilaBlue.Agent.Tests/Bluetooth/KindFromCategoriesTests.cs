@@ -10,6 +10,8 @@ public class KindFromCategoriesTests
     [InlineData("Input.Keyboard", DeviceKind.Keyboard)]
     [InlineData("Input.Gaming", DeviceKind.Gamepad)]
     [InlineData("Audio.Headphone", DeviceKind.Headset)]
+    [InlineData("Audio.Speakers", DeviceKind.Speaker)]
+    [InlineData("Communication.Phone", DeviceKind.Phone)]
     [InlineData("Multimedia", DeviceKind.Generic)]
     public void MapsCategory(string category, DeviceKind expected)
         => Assert.Equal(expected, BluetoothBatteryProvider.KindFromCategories([category]));

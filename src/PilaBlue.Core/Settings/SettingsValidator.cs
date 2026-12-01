@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using PilaBlue.Core.Devices;
 
 namespace PilaBlue.Core.Settings;
 
@@ -56,8 +57,17 @@ public static partial class SettingsValidator
             .Take(MaxPerDeviceEntries)
             .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
 
+        s.DeviceIcons = (s.DeviceIcons ?? [])
+            .Where(kv => !string.IsNullOrEmpty(kv.Key) && kv.Key.Length <= MaxIdLength && ParseKind(kv.Value) is not null)
+            .Take(MaxPerDeviceEntries)
+            .ToDictionary(kv => kv.Key, kv => ParseKind(kv.Value)!.Value.ToString(), StringComparer.Ordinal);
+
         return s;
     }
+
+    /// <summary>Parses a device kind name (case-insensitive); <c>null</c> when unknown.</summary>
+    public static DeviceKind? ParseKind(string? name)
+        => Enum.TryParse<DeviceKind>(name, ignoreCase: true, out var kind) && Enum.IsDefined(kind) && !int.TryParse(name, out _) ? kind : null;
 
     private static string ValidColor(string? value, string fallback)
         => value is not null && ColorPattern().IsMatch(value) ? value : fallback;

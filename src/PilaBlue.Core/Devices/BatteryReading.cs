@@ -8,6 +8,9 @@ public enum DeviceKind
     Keyboard,
     Headset,
     Gamepad,
+    Speaker,
+    Phone,
+    Pen,
 }
 
 /// <summary>One observation of a device reported by a battery provider.</summary>

@@ -1,13 +1,17 @@
 using System.Globalization;
 using System.Reflection;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using PilaBlue.Core;
+using PilaBlue.Core.Devices;
 using PilaBlue.Core.Localization;
 using PilaBlue.Core.Monitors;
 using PilaBlue.Core.Settings;
+using PilaBlue.Core.State;
+using PilaBlue.Core.Visuals;
 
 namespace PilaBlue.Settings.Pages;
 
@@ -43,7 +47,7 @@ internal sealed class PanelPages(SettingsSession session, Func<Localizer> string
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var glyph = Ui.DeviceGlyph(d.Kind);
+            var glyph = IconPicker(d);
             var percent = new TextBlock
             {
                 Text = d.LastPercent is int p && d.IsConnected ? string.Create(CultureInfo.CurrentCulture, $"{p} %") : "—",
@@ -59,6 +63,50 @@ internal sealed class PanelPages(SettingsSession session, Func<Localizer> string
         }
 
         return Ui.Page(list);
+    }
+
+    /// <summary>The device's icon as a button; its menu picks "automatic" or a fixed icon.</summary>
+    private Button IconPicker(DeviceStateEntry d)
+    {
+        var icon = Ui.DeviceGlyph(S.IconFor(d.DeviceId, d.Kind));
+        var button = new Button
+        {
+            Content = icon,
+            Padding = new Thickness(8),
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new Thickness(0),
+        };
+        ToolTipService.SetToolTip(button, L["Devices.Icon"]);
+        AutomationProperties.SetName(button, $"{L["Devices.Icon"]}: {d.Name}");
+
+        var menu = new MenuFlyout();
+        var items = new List<(ToggleMenuFlyoutItem Item, DeviceKind? Kind)>();
+        void Add(string text, DeviceKind glyph, DeviceKind? kind)
+        {
+            var item = new ToggleMenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = DeviceGlyphs.For(glyph) } };
+            item.Click += (_, _) =>
+            {
+                if (kind is { } k) S.DeviceIcons[d.DeviceId] = k.ToString();
+                else S.DeviceIcons.Remove(d.DeviceId);
+                session.Changed();
+                icon.Glyph = DeviceGlyphs.For(S.IconFor(d.DeviceId, d.Kind));
+            };
+            menu.Items.Add(item);
+            items.Add((item, kind));
+        }
+
+        Add(L["Devices.Icon.Auto"], d.Kind, null);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var kind in Enum.GetValues<DeviceKind>()) Add(L[DeviceGlyphs.NameKey(kind)], kind, kind);
+        menu.Opening += (_, _) =>
+        {
+            DeviceKind? chosen = S.DeviceIcons.TryGetValue(d.DeviceId, out var n) ? SettingsValidator.ParseKind(n) : null;
+            foreach (var (item, kind) in items) item.IsChecked = kind == chosen;
+        };
+
+        button.Flyout = menu;
+        return button;
     }
 
     public UIElement General()

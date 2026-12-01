@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using PilaBlue.Core.Devices;
+using PilaBlue.Core.Visuals;
 using Windows.UI;
 
 namespace PilaBlue.Settings;
@@ -98,14 +99,7 @@ internal static class Ui
 
     public static FontIcon DeviceGlyph(DeviceKind kind) => new()
     {
-        Glyph = kind switch
-        {
-            DeviceKind.Mouse => "",
-            DeviceKind.Keyboard => "",
-            DeviceKind.Headset => "",
-            DeviceKind.Gamepad => "",
-            _ => "",
-        },
+        Glyph = DeviceGlyphs.For(kind),
         FontSize = 18,
     };
 

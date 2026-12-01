@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using PilaBlue.Core.Devices;
 
 namespace PilaBlue.Core.Settings;
 
@@ -50,6 +51,13 @@ public sealed class AppSettings
     public WidgetSettings Widget { get; set; } = new();
 
     public NotificationSettings Notifications { get; set; } = new();
+
+    /// <summary>Icon chosen by the user per device id (a <see cref="DeviceKind"/> name); absent means detected.</summary>
+    public Dictionary<string, string> DeviceIcons { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>The icon to draw for a device: the user's choice, else the detected kind.</summary>
+    public DeviceKind IconFor(string deviceId, DeviceKind detected)
+        => DeviceIcons.TryGetValue(deviceId, out var name) && SettingsValidator.ParseKind(name) is { } chosen ? chosen : detected;
 }
 
 public sealed class ColorSettings
