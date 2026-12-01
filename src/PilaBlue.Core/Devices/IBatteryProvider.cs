@@ -1,7 +1,7 @@
 namespace PilaBlue.Core.Devices;
 
 /// <summary>
-/// A source of battery readings (Bluetooth in v1; USB receivers can be added later).
+/// A source of battery readings (Bluetooth, or supported USB receivers).
 /// </summary>
 public interface IBatteryProvider : IDisposable
 {

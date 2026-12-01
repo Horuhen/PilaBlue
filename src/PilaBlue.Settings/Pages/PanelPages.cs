@@ -34,11 +34,14 @@ internal sealed class PanelPages(SettingsSession session, Func<Localizer> string
     {
         var list = new StackPanel { Spacing = 8 };
         if (session.KnownDevices.Count == 0) list.Children.Add(Ui.Caption(L["Devices.Empty"]));
-        foreach (var d in session.KnownDevices)
+        // The agent decides the groups (GroupId); the panel only shows them.
+        foreach (var members in session.KnownDevices.GroupBy(e => e.GroupId ?? e.DeviceId, StringComparer.Ordinal))
         {
-            string status = !d.IsConnected ? L["Devices.Disconnected"]
-                : d.LastPercent is null ? L["Devices.Unknown"]
-                : L["Devices.Connected"];
+            var d = members.FirstOrDefault(e => e.DeviceId == members.Key) ?? members.First();
+            var live = members.FirstOrDefault(e => e.IsConnected);
+            string status = live is null ? L["Devices.Disconnected"]
+                : live.LastPercent is null ? L["Devices.Unknown"]
+                : L[$"Devices.ConnectedVia.{live.Transport}"];
             var name = new StackPanel { Spacing = 2 };
             name.Children.Add(new TextBlock { Text = d.Name, TextTrimming = TextTrimming.CharacterEllipsis });
             name.Children.Add(Ui.Caption(status));
@@ -47,10 +50,11 @@ internal sealed class PanelPages(SettingsSession session, Func<Localizer> string
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var glyph = IconPicker(d);
             var percent = new TextBlock
             {
-                Text = d.LastPercent is int p && d.IsConnected ? string.Create(CultureInfo.CurrentCulture, $"{p} %") : "—",
+                Text = live?.LastPercent is int p ? string.Create(CultureInfo.CurrentCulture, $"{p} %") : "—",
                 Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -59,10 +63,60 @@ internal sealed class PanelPages(SettingsSession session, Func<Localizer> string
             row.Children.Add(glyph);
             row.Children.Add(name);
             row.Children.Add(percent);
+            if (GroupAction([.. members]) is { } action)
+            {
+                Grid.SetColumn(action, 3);
+                row.Children.Add(action);
+            }
+
             list.Children.Add(Ui.Card(row));
         }
 
         return Ui.Page(list);
+    }
+
+    /// <summary>"Separate" for a joined pair, "Join" for a pair the user separated; nothing otherwise.</summary>
+    private Button? GroupAction(IReadOnlyList<DeviceStateEntry> members)
+    {
+        string? receiverId;
+        string label;
+        bool join;
+        if (members.Count > 1)
+        {
+            receiverId = members.FirstOrDefault(e => e.Transport == DeviceTransport.Receiver)?.DeviceId;
+            (label, join) = (L["Devices.Separate"], false);
+        }
+        else
+        {
+            var e = members[0];
+            receiverId = e.MergeCandidate is null ? null : e.Transport == DeviceTransport.Receiver ? e.DeviceId : e.MergeCandidate;
+            if (receiverId is null || !S.SeparatedDevices.Contains(receiverId)) return null;
+            (label, join) = (L["Devices.Join"], true);
+        }
+
+        if (receiverId is null) return null;
+        var item = new MenuFlyoutItem { Text = label };
+        item.Click += (_, _) =>
+        {
+            if (join) S.SeparatedDevices.Remove(receiverId);
+            else if (!S.SeparatedDevices.Contains(receiverId)) S.SeparatedDevices.Add(receiverId);
+            session.Changed();
+        };
+        var menu = new MenuFlyout();
+        menu.Items.Add(item);
+
+        var button = new Button
+        {
+            Content = new FontIcon { Glyph = "", FontSize = 14 },
+            Padding = new Thickness(8),
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            Flyout = menu,
+        };
+        ToolTipService.SetToolTip(button, L["Devices.More"]);
+        AutomationProperties.SetName(button, $"{L["Devices.More"]}: {members[0].Name}");
+        return button;
     }
 
     /// <summary>The device's icon as a button; its menu picks "automatic" or a fixed icon.</summary>
