@@ -43,12 +43,14 @@ public class IconModelTests
     }
 
     [Fact]
-    public void IconOnly_HasNoTextAndColorsFill()
+    public void IconOnly_ColorsTheDeviceGlyphOnly()
     {
+        // "Icon only" = just the device's own icon (e.g. the mouse), painted in the level color.
         var v = IconModel.Compute(42, false, new AppSettings { IconStyle = IconStyle.IconOnly });
-        Assert.True(v.DrawBattery);
+        Assert.False(v.DrawBattery);
         Assert.Null(v.Text);
-        Assert.Equal(IconColorTarget.Fill, v.ColorTarget);
+        Assert.Equal(IconColorTarget.Glyph, v.ColorTarget);
+        Assert.Equal("#D29922", v.ColorHex);
     }
 
     [Fact]

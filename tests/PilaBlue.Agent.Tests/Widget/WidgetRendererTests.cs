@@ -52,10 +52,20 @@ public class WidgetRendererTests
     }
 
     [Fact]
-    public void Render_IconOnly_HasPixelsInLevelColor()
+    public void Render_IconOnly_PaintsGlyphInLevelColor()
     {
-        var f = WidgetRenderer.Render(Devices(10), new AppSettings { IconStyle = IconStyle.IconOnly }, 96, 48, false);
-        Assert.True(CountOpaque(f, 0xE5, 0x53, 0x4B) > 0, "expected low-battery red fill");
+        var f = WidgetRenderer.Render(Devices(10), new AppSettings { IconStyle = IconStyle.IconOnly }, 192, 96, false);
+        Assert.True(CountOpaque(f, 0xE5, 0x53, 0x4B) > 0, "expected the device glyph in low-battery red");
+        Assert.Equal(0, CountOpaque(f, 0xFF, 0xFF, 0xFF));
+    }
+
+    [Fact]
+    public void MeasureWidth_IconOnly_IsNarrowest()
+    {
+        var s = new AppSettings();
+        int iconOnly = WidgetRenderer.MeasureWidth(1, new AppSettings { IconStyle = IconStyle.IconOnly }, 96);
+        Assert.True(iconOnly < WidgetRenderer.MeasureWidth(1, s, 96));
+        Assert.True(iconOnly < WidgetRenderer.MeasureWidth(1, new AppSettings { IconStyle = IconStyle.NumberOnly }, 96));
     }
 
     [Fact]

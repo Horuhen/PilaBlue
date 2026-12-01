@@ -6,8 +6,13 @@ namespace PilaBlue.Core.Visuals;
 /// <summary>Which part of the drawing takes the level color.</summary>
 public enum IconColorTarget
 {
+    /// <summary>The battery outline (battery with percentage).</summary>
     Outline,
-    Fill,
+
+    /// <summary>The device's own icon, e.g. the mouse (icon only).</summary>
+    Glyph,
+
+    /// <summary>The percentage text (number only).</summary>
     Text,
 }
 
@@ -45,7 +50,7 @@ public static class IconModel
 
         return settings.IconStyle switch
         {
-            IconStyle.IconOnly => new IconVisual(color, fill, null, DrawBattery: true, IconColorTarget.Fill),
+            IconStyle.IconOnly => new IconVisual(color, fill, null, DrawBattery: false, IconColorTarget.Glyph),
             IconStyle.NumberOnly => new IconVisual(color, fill, text, DrawBattery: false, IconColorTarget.Text),
             _ => new IconVisual(color, fill, text, DrawBattery: true, IconColorTarget.Outline),
         };

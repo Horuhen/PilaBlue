@@ -16,7 +16,6 @@ internal static class WidgetRenderer
     private const int GlyphSize = 16;
     private const int GlyphGap = 4;
     private const int BodyWide = 30, BodyWideHeight = 15;     // battery with percent inside
-    private const int BodyNarrow = 22, BodyNarrowHeight = 12; // icon only
     private const int TipWidth = 2;
     private const int NumberBox = 34;
 
@@ -56,23 +55,24 @@ internal static class WidgetRenderer
         return new WidgetFrame(canvas.Width, canvas.Height, canvas.Pixels);
     }
 
-    private static int SegmentWidth(IconStyle style) => GlyphSize + GlyphGap + style switch
+    private static int SegmentWidth(IconStyle style) => style switch
     {
-        IconStyle.IconOnly => BodyNarrow + TipWidth,
-        IconStyle.NumberOnly => NumberBox,
-        _ => BodyWide + TipWidth,
+        IconStyle.IconOnly => GlyphSize,
+        IconStyle.NumberOnly => GlyphSize + GlyphGap + NumberBox,
+        _ => GlyphSize + GlyphGap + BodyWide + TipWidth,
     };
 
     private static void DrawSegment(Canvas c, TrackedDevice d, AppSettings s, uint dpi, int x, Rgb fg)
     {
         int mid = c.Height / 2;
-
-        var glyph = TextMask.Get(Glyph(d.Kind), IconFont, Scale(GlyphSize, dpi), 400);
-        c.BlendMask(glyph, x + ((Scale(GlyphSize, dpi) - glyph.Width) / 2), mid - (glyph.Height / 2), fg);
-        x += Scale(GlyphSize + GlyphGap, dpi);
-
         var v = IconModel.Compute(d.Percent, d.IsCharging, s);
         var level = Rgb.FromHex(v.ColorHex);
+
+        var glyph = TextMask.Get(Glyph(d.Kind), IconFont, Scale(GlyphSize, dpi), 400);
+        c.BlendMask(glyph, x + ((Scale(GlyphSize, dpi) - glyph.Width) / 2), mid - (glyph.Height / 2), v.ColorTarget == IconColorTarget.Glyph ? level : fg);
+        if (v.ColorTarget == IconColorTarget.Glyph) return;
+        x += Scale(GlyphSize + GlyphGap, dpi);
+
         int stroke = Math.Max(1, (int)Math.Round(dpi / 96.0));
 
         if (!v.DrawBattery)
@@ -82,26 +82,18 @@ internal static class WidgetRenderer
             return;
         }
 
-        bool wide = s.IconStyle == IconStyle.BatteryWithPercent;
-        int bw = Scale(wide ? BodyWide : BodyNarrow, dpi);
-        int bh = Scale(wide ? BodyWideHeight : BodyNarrowHeight, dpi);
+        int bw = Scale(BodyWide, dpi);
+        int bh = Scale(BodyWideHeight, dpi);
         int by = mid - (bh / 2);
-        var outline = v.ColorTarget == IconColorTarget.Outline ? level : fg;
+        var outline = level;
 
-        // Rounded body (radius ~30% of its height), a rounded tip, and a rounded inner fill.
+        // Rounded body (radius ~30% of its height) and a rounded tip.
         double radius = bh * 0.3;
         c.StrokeRoundedRect(x, by, bw, bh, radius, stroke, outline);
         int tipH = bh / 2, tipW = Scale(TipWidth, dpi);
         c.FillRoundedRect(x + bw + Math.Max(1, stroke / 2), mid - (tipH / 2), tipW, tipH, tipW * 0.6, outline);
 
-        if (v.ColorTarget == IconColorTarget.Fill)
-        {
-            int inset = stroke * 2;
-            int innerW = bw - (2 * inset);
-            int fillW = (int)Math.Round(innerW * v.FillFraction);
-            if (fillW > 0) c.FillRoundedRect(x + inset, by + inset, fillW, bh - (2 * inset), Math.Max(1, radius - inset), level);
-        }
-        else if (v.Text is not null)
+        if (v.Text is not null)
         {
             var mask = TextMask.Get(v.Text, TextFont, Scale(11, dpi), 700);
             c.BlendMask(mask, x + ((bw - mask.Width) / 2), mid - (mask.Height / 2), fg);
