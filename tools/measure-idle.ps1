@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
   Starts the published agent, waits, and reports its memory and CPU use.
-  Exits with code 1 when the working set exceeds the budget.
+  The budget applies to the private working set: the "Memory" column of Task Manager.
+  (The total working set also counts shared system DLL pages.) Exits with 1 over budget.
 .EXAMPLE
   ./tools/measure-idle.ps1 -ExePath artifacts/agent-x64/PilaBlue.Agent.exe
 #>
@@ -29,10 +30,11 @@ $proc.Refresh()
 if ($proc.HasExited) { Write-Error "$name exited with code $($proc.ExitCode)"; exit 1 }
 
 $ws = [math]::Round($proc.WorkingSet64 / 1MB, 1)
+$wsPrivate = [math]::Round((Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess=$($proc.Id)").WorkingSetPrivate / 1MB, 1)
 $priv = [math]::Round($proc.PrivateMemorySize64 / 1MB, 1)
 $cpu = [math]::Round($proc.TotalProcessorTime.TotalSeconds, 2)
-Write-Host ("{0}: working set {1} MB, private {2} MB, CPU {3} s after {4} s (budget {5} MB)" -f $name, $ws, $priv, $cpu, $Seconds, $LimitMB)
+Write-Host ("{0}: private working set {1} MB (budget {2} MB) | total working set {3} MB | private bytes {4} MB | CPU {5} s after {6} s" -f $name, $wsPrivate, $LimitMB, $ws, $priv, $cpu, $Seconds)
 
 if (-not $KeepRunning -and -not $existing) { Stop-Process -Id $proc.Id -Force }
-if ($ws -gt $LimitMB) { exit 1 }
+if ($wsPrivate -gt $LimitMB) { exit 1 }
 exit 0
