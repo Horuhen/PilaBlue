@@ -32,7 +32,9 @@ public sealed class TrackedDevice
 /// <param name="WidgetChanged">Something visible in the widget changed.</param>
 /// <param name="Notify">Notification to show, already filtered by the user's mutes.</param>
 /// <param name="DisconnectPending">The group just went offline; call <see cref="DeviceRegistry.ConfirmDisconnect"/> after <see cref="DeviceRegistry.DisconnectHoldMs"/>.</param>
-public sealed record RegistryChange(TrackedDevice Device, bool WidgetChanged, NotificationKind? Notify, bool DisconnectPending = false);
+/// <param name="ReceiverCheckNeeded">A Bluetooth device just connected or disconnected in a way that may mean a switch to or
+/// from its receiver: re-read the receivers so their state is not stale.</param>
+public sealed record RegistryChange(TrackedDevice Device, bool WidgetChanged, NotificationKind? Notify, bool DisconnectPending = false, bool ReceiverCheckNeeded = false);
 
 /// <summary>
 /// Turns provider readings into device state, widget changes and notifications. Keeps physical
@@ -83,6 +85,7 @@ public sealed class DeviceRegistry
         bool isNew = device is null;
         device ??= Add(reading.DeviceId);
         var before = isNew ? default : Visible(BuildGroup(GroupIdOf(device.DeviceId)));
+        bool memberWasConnected = device.IsConnected;
 
         if (!string.IsNullOrEmpty(reading.Name)) device.Name = reading.Name;
         if (isNew || reading.Kind != DeviceKind.Generic) device.Kind = reading.Kind;
@@ -137,7 +140,13 @@ public sealed class DeviceRegistry
         var after = Visible(group);
         bool widgetChanged = (before.Shown || after.Shown) && before != after;
 
-        return new RegistryChange(group, widgetChanged, notify, pending);
+        // Bluetooth went away (maybe now on the receiver), or came back while a receiver member still looks connected.
+        bool receiverCheck = reading.Transport == DeviceTransport.Bluetooth && !isNew
+            && ((memberWasConnected && !device.IsConnected)
+                || (!memberWasConnected && device.IsConnected
+                    && devices.Exists(d => d.Transport == DeviceTransport.Receiver && d.IsConnected && GroupIdOf(d.DeviceId) == groupId)));
+
+        return new RegistryChange(group, widgetChanged, notify, pending, receiverCheck);
     }
 
     /// <summary>Called when the hold after a disconnection ends: notifies only if the group is still offline.</summary>

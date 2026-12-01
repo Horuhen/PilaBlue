@@ -85,6 +85,34 @@ public class DeviceRegistryTests
     }
 
     [Fact]
+    public void BluetoothMemberDisconnects_WhileGroupOnline_AsksForReceiverCheck()
+    {
+        var reg = new DeviceRegistry(new DeviceState());
+        reg.Apply(Rx(37), true, settings);
+        reg.Apply(Mouse(38), true, settings);   // switched back to Bluetooth; receiver still marked connected
+        var off = reg.Apply(Mouse(38, connected: false), false, settings);
+        Assert.False(off.DisconnectPending);    // the stale receiver member keeps the group online
+        Assert.True(off.ReceiverCheckNeeded);
+    }
+
+    [Fact]
+    public void BluetoothMemberConnects_WithReceiverMemberConnected_AsksForReceiverCheck()
+    {
+        var reg = new DeviceRegistry(new DeviceState());
+        reg.Apply(Mouse(38, connected: false), true, settings);
+        reg.Apply(Rx(37), true, settings);
+        Assert.True(reg.Apply(Mouse(38), false, settings).ReceiverCheckNeeded);
+    }
+
+    [Fact]
+    public void RepeatedBluetoothDisconnected_DoesNotAskForReceiverCheck()
+    {
+        var reg = new DeviceRegistry(new DeviceState());
+        reg.Apply(Mouse(38, connected: false), true, settings);
+        Assert.False(reg.Apply(Mouse(38, connected: false), false, settings).ReceiverCheckNeeded);
+    }
+
+    [Fact]
     public void SeparatedReceiver_TwoGroups()
     {
         settings.SeparatedDevices.Add("rx1");

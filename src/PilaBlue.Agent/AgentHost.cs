@@ -28,6 +28,9 @@ internal sealed class AgentHost : IDisposable
     private const nuint FirstHoldTimer = 100; // one per group, up to DeviceRegistry.MaxDevices
     private const int MaxTooltipName = 64;
 
+    /// <summary>Longer than a receiver read that gets no answer (~1.6 s), so its result is in before deciding.</summary>
+    private const uint ConfirmAfterReadMs = 2500;
+
     private readonly MessageWindow messages;
     private readonly DeviceRegistry registry;
 
@@ -107,8 +110,8 @@ internal sealed class AgentHost : IDisposable
         if (change.Notify is { } kind) NotifyDevice(change.Device, kind);
         if (change.DisconnectPending) HoldDisconnect(change.Device.DeviceId);
 
-        // A Bluetooth device going away may have switched to its receiver: look there right away.
-        if (reading.Transport == DeviceTransport.Bluetooth && change.DisconnectPending) receivers.RefreshAll();
+        // A Bluetooth device going away may have switched to its receiver (or back): look there right away.
+        if (change.ReceiverCheckNeeded) receivers.RefreshAll();
         messages.Debounce(SaveStateTimer, 2000, SaveState);
     }
 
@@ -118,14 +121,19 @@ internal sealed class AgentHost : IDisposable
         if (!holdTimers.TryGetValue(groupId, out var timer))
             holdTimers[groupId] = timer = FirstHoldTimer + (nuint)(holdTimers.Count % DeviceRegistry.MaxDevices);
 
+        // At the end of the hold, read the receivers once more (a 2.4G link can take a few seconds) and
+        // decide only after that read has had time to arrive.
         messages.Debounce(timer, DeviceRegistry.DisconnectHoldMs, () =>
         {
             receivers.RefreshAll();
-            if (registry.ConfirmDisconnect(groupId, Settings) is { } kind
-                && registry.Groups.FirstOrDefault(g => g.DeviceId == groupId) is { } group)
+            messages.Debounce(timer, ConfirmAfterReadMs, () =>
             {
-                NotifyDevice(group, kind);
-            }
+                if (registry.ConfirmDisconnect(groupId, Settings) is { } kind
+                    && registry.Groups.FirstOrDefault(g => g.DeviceId == groupId) is { } group)
+                {
+                    NotifyDevice(group, kind);
+                }
+            });
         });
     }
 
