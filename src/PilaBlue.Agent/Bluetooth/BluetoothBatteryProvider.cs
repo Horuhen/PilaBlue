@@ -5,7 +5,7 @@ namespace PilaBlue.Agent.Bluetooth;
 
 /// <summary>
 /// Reads battery levels of Bluetooth devices from the PnP property Windows shows in
-/// Settings (see docs/notes/battery-probe.md). Event driven: a single DeviceWatcher.
+/// Settings. Event driven: a single DeviceWatcher.
 /// Readings are raised on the UI thread through <paramref name="post"/>.
 /// </summary>
 internal sealed class BluetoothBatteryProvider(Action<Action> post) : IBatteryProvider

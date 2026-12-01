@@ -14,7 +14,7 @@ namespace PilaBlue.Agent.Taskbar;
 
 /// <summary>
 /// Measures the taskbar of the chosen monitor with UI Automation and re-measures when
-/// windows appear/disappear or the taskbar moves (no polling). See docs/notes/overlay-spike.md.
+/// windows appear/disappear or the taskbar moves (no polling).
 /// </summary>
 internal sealed unsafe partial class TaskbarObserver : IDisposable
 {
