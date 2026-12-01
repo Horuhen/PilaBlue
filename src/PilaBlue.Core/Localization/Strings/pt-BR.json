@@ -1,0 +1,12 @@
+{
+  "Menu.Settings": "Configurações",
+  "Menu.MuteAll": "Silenciar notificações",
+  "Menu.Exit": "Sair",
+  "Toast.Connected": "{0} conectado",
+  "Toast.Disconnected": "{0} desconectado",
+  "Toast.LowBattery": "A bateria de {0} está em {1}%",
+  "Toast.WidgetNoFit.Title": "PilaBlue está oculto",
+  "Toast.WidgetNoFit.Body": "Não há espaço para o widget na barra de tarefas. Ele voltará quando houver espaço.",
+  "Widget.Tooltip.Line": "{0}: {1}%",
+  "Widget.Tooltip.Unknown": "{0}: bateria indisponível"
+}

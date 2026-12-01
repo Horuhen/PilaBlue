@@ -1,0 +1,12 @@
+{
+  "Menu.Settings": "Einstellungen",
+  "Menu.MuteAll": "Benachrichtigungen stummschalten",
+  "Menu.Exit": "Beenden",
+  "Toast.Connected": "{0} verbunden",
+  "Toast.Disconnected": "{0} getrennt",
+  "Toast.LowBattery": "Akku von {0} bei {1} %",
+  "Toast.WidgetNoFit.Title": "PilaBlue ist ausgeblendet",
+  "Toast.WidgetNoFit.Body": "Auf der Taskleiste ist kein Platz für das Widget. Es erscheint wieder, sobald Platz frei ist.",
+  "Widget.Tooltip.Line": "{0}: {1} %",
+  "Widget.Tooltip.Unknown": "{0}: Akkustand nicht verfügbar"
+}

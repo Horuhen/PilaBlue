@@ -8,4 +8,8 @@
     <InternalsVisibleTo Include="PilaBlue.Core.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Localization\Strings\*.json" LogicalName="PilaBlue.Strings.%(Filename).json" />
+  </ItemGroup>
+
 </Project>

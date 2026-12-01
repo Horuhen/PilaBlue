@@ -1,0 +1,12 @@
+{
+  "Menu.Settings": "Settings",
+  "Menu.MuteAll": "Mute notifications",
+  "Menu.Exit": "Exit",
+  "Toast.Connected": "{0} connected",
+  "Toast.Disconnected": "{0} disconnected",
+  "Toast.LowBattery": "{0} battery is at {1}%",
+  "Toast.WidgetNoFit.Title": "PilaBlue is hidden",
+  "Toast.WidgetNoFit.Body": "There's no room for the widget on the taskbar. It will come back when space frees up.",
+  "Widget.Tooltip.Line": "{0}: {1}%",
+  "Widget.Tooltip.Unknown": "{0}: battery not available"
+}
