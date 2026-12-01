@@ -1,0 +1,75 @@
+using PilaBlue.Core.Settings;
+
+namespace PilaBlue.Core.Tests.Settings;
+
+public sealed class SettingsStoreTests : IDisposable
+{
+    private readonly TempDir dir = new();
+
+    public void Dispose() => dir.Dispose();
+
+    [Fact]
+    public void Load_MissingFile_ReturnsDefaults()
+        => Assert.Equivalent(new AppSettings(), SettingsStore.Load(dir.File("missing.json")));
+
+    [Fact]
+    public void Load_CorruptJson_ReturnsDefaults()
+    {
+        var path = dir.File("settings.json");
+        File.WriteAllText(path, "{ not json");
+        Assert.Equivalent(new AppSettings(), SettingsStore.Load(path));
+    }
+
+    [Fact]
+    public void Load_EmptyFile_ReturnsDefaults()
+    {
+        var path = dir.File("settings.json");
+        File.WriteAllText(path, "");
+        Assert.Equivalent(new AppSettings(), SettingsStore.Load(path));
+    }
+
+    [Fact]
+    public void Load_FileLargerThan256KB_ReturnsDefaults()
+    {
+        var path = dir.File("settings.json");
+        File.WriteAllText(path, "{\"Language\":\"es-419\",\"Pad\":\"" + new string('x', 300 * 1024) + "\"}");
+        Assert.Equivalent(new AppSettings(), SettingsStore.Load(path));
+    }
+
+    [Fact]
+    public void SaveThenLoad_RoundTrips()
+    {
+        var path = dir.File("settings.json");
+        var s = new AppSettings { IconStyle = IconStyle.IconOnly, Language = "es-419" };
+        s.Widget.Position = WidgetPosition.Left;
+        s.Notifications.PerDevice["dev1"] = new DeviceMute { LowBattery = true };
+
+        SettingsStore.Save(path, s);
+        var loaded = SettingsStore.Load(path);
+
+        Assert.Equal(IconStyle.IconOnly, loaded.IconStyle);
+        Assert.Equal("es-419", loaded.Language);
+        Assert.Equal(WidgetPosition.Left, loaded.Widget.Position);
+        Assert.True(loaded.Notifications.PerDevice["dev1"].LowBattery);
+        Assert.False(loaded.Notifications.PerDevice["dev1"].Connected);
+    }
+
+    [Fact]
+    public void Save_LeavesNoTempFileBehind()
+    {
+        var path = dir.File("settings.json");
+        SettingsStore.Save(path, new AppSettings());
+        Assert.Equal(["settings.json"], Directory.GetFiles(dir.Path).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void Normalize_UnknownEnumValue_UsesDefault()
+    {
+        var path = dir.File("settings.json");
+        File.WriteAllText(path, """{"IconStyle":"Sparkles","Widget":{"Position":"Top"},"Language":"es-419"}""");
+        var loaded = SettingsStore.Load(path);
+        Assert.Equal(IconStyle.BatteryWithPercent, loaded.IconStyle);
+        Assert.Equal(WidgetPosition.Right, loaded.Widget.Position);
+        Assert.Equal("es-419", loaded.Language);
+    }
+}
