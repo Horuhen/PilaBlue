@@ -89,4 +89,12 @@ public sealed class DeviceMute
     public bool Connected { get; set; }
     public bool Disconnected { get; set; }
     public bool LowBattery { get; set; }
+
+    public bool Muted(Notifications.NotificationKind kind) => kind switch
+    {
+        Notifications.NotificationKind.Connected => Connected,
+        Notifications.NotificationKind.Disconnected => Disconnected,
+        Notifications.NotificationKind.LowBattery => LowBattery,
+        _ => false,
+    };
 }
