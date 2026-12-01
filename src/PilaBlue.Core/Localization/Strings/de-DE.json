@@ -65,7 +65,7 @@
   "Notifications.Disconnected": "getrennt wird",
   "Notifications.LowBattery": "einen niedrigen Akkustand hat",
   "Notifications.LowThreshold": "Niedriger Akkustand ab (%)",
-  "Notifications.PerDevice": "Pro Gerät",
+  "Notifications.PerDevice": "Je Gerät",
   "Notifications.PerDevice.Hint": "Schalte eine Benachrichtigung nur für ein Gerät aus.",
   "About.Version": "Version {0}",
   "About.License": "Kostenlos und Open Source unter der MIT-Lizenz.",

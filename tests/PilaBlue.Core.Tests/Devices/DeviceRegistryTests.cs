@@ -9,7 +9,7 @@ public class DeviceRegistryTests
 {
     private readonly AppSettings settings = new();
 
-    private static BatteryReading Mouse(int? percent, bool connected = true, string id = "dev1", string name = "R5 Ultra Mouse")
+    private static BatteryReading Mouse(int? percent, bool connected = true, string id = "dev1", string name = "Sample Mouse")
         => new(id, name, DeviceKind.Mouse, percent, null, connected);
 
     [Fact]
@@ -30,7 +30,7 @@ public class DeviceRegistryTests
         Assert.Equal(NotificationKind.Connected, reg.Apply(Mouse(60), false, settings).Notify);
     }
 
-    private static BatteryReading Rx(int? percent, bool connected = true, string id = "rx1", string name = "R5 Ultra Mouse 2.4G")
+    private static BatteryReading Rx(int? percent, bool connected = true, string id = "rx1", string name = "Sample Mouse 2.4G")
         => new(id, name, DeviceKind.Mouse, percent, null, connected, DeviceTransport.Receiver);
 
     [Fact]
@@ -77,7 +77,7 @@ public class DeviceRegistryTests
         Assert.Null(on.Notify);
         var g = Assert.Single(reg.Groups);
         Assert.Equal("dev1", g.DeviceId);
-        Assert.Equal("R5 Ultra Mouse", g.Name);
+        Assert.Equal("Sample Mouse", g.Name);
         Assert.Equal(37, g.Percent);
         Assert.Equal(DeviceTransport.Receiver, g.Transport);
         Assert.True(g.IsConnected);
@@ -138,7 +138,7 @@ public class DeviceRegistryTests
     public void RestoredFromStateOnly_DoesNotBlockLinking()
     {
         var state = new DeviceState();
-        state.Devices.Add(new DeviceStateEntry("bt_old", "R5 Ultra Mouse", DeviceKind.Mouse, 50, false));
+        state.Devices.Add(new DeviceStateEntry("bt_old", "Sample Mouse", DeviceKind.Mouse, 50, false));
         var reg = new DeviceRegistry(state);
         reg.Apply(Mouse(38, connected: false), true, settings);
         reg.Apply(Rx(37), true, settings);
@@ -277,6 +277,6 @@ public class DeviceRegistryTests
         var reg = new DeviceRegistry(new DeviceState());
         reg.Apply(Mouse(60), true, settings);
         reg.Apply(Mouse(60, name: ""), false, settings);
-        Assert.Equal("R5 Ultra Mouse", reg.Devices[0].Name);
+        Assert.Equal("Sample Mouse", reg.Devices[0].Name);
     }
 }
