@@ -21,6 +21,14 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_SettingsWithoutSeparatedDevices_IsEmpty()
+    {
+        var path = dir.File("settings.json");
+        File.WriteAllText(path, """{ "SchemaVersion": 1, "Language": "es-419" }""");
+        Assert.Empty(SettingsStore.Load(path).SeparatedDevices);
+    }
+
+    [Fact]
     public void Load_EmptyFile_ReturnsDefaults()
     {
         var path = dir.File("settings.json");

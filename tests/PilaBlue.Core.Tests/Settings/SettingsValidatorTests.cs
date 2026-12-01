@@ -109,6 +109,25 @@ public class SettingsValidatorTests
     }
 
     [Fact]
+    public void Normalize_SeparatedDevices_DropsInvalidAndDuplicates()
+    {
+        var s = new AppSettings { SeparatedDevices = ["rx1", "", "rx1", new string('d', 513), "rx2"] };
+        Assert.Equal(["rx1", "rx2"], SettingsValidator.Normalize(s).SeparatedDevices);
+    }
+
+    [Fact]
+    public void Normalize_NullSeparatedDevices_BecomesEmpty()
+        => Assert.Empty(SettingsValidator.Normalize(new AppSettings { SeparatedDevices = null! }).SeparatedDevices);
+
+    [Fact]
+    public void Normalize_TooManySeparatedDevices_TruncatesTo256()
+    {
+        var s = new AppSettings();
+        for (int i = 0; i < 300; i++) s.SeparatedDevices.Add($"dev{i}");
+        Assert.Equal(256, SettingsValidator.Normalize(s).SeparatedDevices.Count);
+    }
+
+    [Fact]
     public void IconFor_OverrideWins_OtherwiseDetected()
     {
         var s = new AppSettings();

@@ -62,6 +62,12 @@ public static partial class SettingsValidator
             .Take(MaxPerDeviceEntries)
             .ToDictionary(kv => kv.Key, kv => ParseKind(kv.Value)!.Value.ToString(), StringComparer.Ordinal);
 
+        s.SeparatedDevices = (s.SeparatedDevices ?? [])
+            .Where(id => !string.IsNullOrEmpty(id) && id.Length <= MaxIdLength)
+            .Distinct(StringComparer.Ordinal)
+            .Take(MaxPerDeviceEntries)
+            .ToList();
+
         return s;
     }
 
