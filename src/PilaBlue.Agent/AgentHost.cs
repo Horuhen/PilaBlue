@@ -1,10 +1,16 @@
 using System.Globalization;
+using System.Text;
 using PilaBlue.Agent.Bluetooth;
+using PilaBlue.Agent.Taskbar;
+using PilaBlue.Agent.Theme;
+using PilaBlue.Agent.Widget;
 using PilaBlue.Core;
 using PilaBlue.Core.Devices;
 using PilaBlue.Core.Localization;
 using PilaBlue.Core.Settings;
 using PilaBlue.Core.State;
+using Windows.Win32;
+using Windows.Win32.Foundation;
 
 namespace PilaBlue.Agent;
 
@@ -13,18 +19,41 @@ internal sealed class AgentHost : IDisposable
 {
     private const nuint SaveStateTimer = 10;
     private const nuint RefreshTimer = 11;
+    private const nuint ZOrderTimer = 12;
+    private const int MaxTooltipName = 64;
 
     private readonly MessageWindow messages;
     private readonly DeviceRegistry registry;
+
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1859", Justification = "Providers are pluggable; USB receivers arrive in v2.")]
     private readonly IBatteryProvider provider;
+
+    private readonly TaskbarObserver taskbar;
+    private readonly WidgetWindow widget;
+    private bool fullscreen;
+    private bool lightTaskbar;
+    private bool notifiedNoFit;
+    private int zorderRetries;
 
     public AgentHost()
     {
         Settings = SettingsStore.Load(AppPaths.SettingsFile);
         Strings = new Localizer(Settings.Language, CultureInfo.CurrentUICulture);
+        lightTaskbar = TaskbarTheme.IsLight();
+
         messages = new MessageWindow();
-        messages.OpenPanelRequested += OnOpenPanelRequested;
+        messages.OpenPanelRequested += () => SettingsLauncher.Open(widget?.Bounds);
+        messages.ThemeChanged += () => { lightTaskbar = TaskbarTheme.IsLight(); Relayout(); };
+        messages.DisplayChanged += () => taskbar?.Refresh();
+
+        widget = new WidgetWindow();
+        widget.Clicked += () => SettingsLauncher.Open(widget.Bounds);
+        widget.RightClicked += OnRightClick;
+        widget.HoverChanged += Relayout;
+
+        taskbar = new TaskbarObserver(messages, Settings.Widget.MonitorId);
+        taskbar.Changed += Relayout;
+        taskbar.ForegroundChanged += OnForegroundChanged;
 
         registry = new DeviceRegistry(StateStore.Load(AppPaths.StateFile));
         provider = new BluetoothBatteryProvider(messages.Post);
@@ -33,23 +62,119 @@ internal sealed class AgentHost : IDisposable
         messages.Repeat(RefreshTimer, (uint)Settings.ReadIntervalMinutes * 60_000, provider.RefreshAll);
 
         Log.Info("Agent", $"started, data={AppPaths.DataDirectory}, language={Strings.Language}");
+        Relayout();
     }
 
     public AppSettings Settings { get; private set; }
 
     public Localizer Strings { get; private set; }
 
-    /// <summary>Raised (UI thread) when what the widget shows has changed.</summary>
-    public event Action? WidgetDevicesChanged;
-
-    public IReadOnlyList<TrackedDevice> WidgetDevices => registry.WidgetDevices;
+    /// <summary>Raised when the widget could not be placed and the user should be told (Task 12 shows it).</summary>
+    public event Action? WidgetDidNotFit;
 
     private void OnReading(BatteryReading reading, bool isInitialScan)
     {
         var change = registry.Apply(reading, isInitialScan, Settings);
         Log.Info("Device", $"{change.Device.Name}: {change.Device.Percent?.ToString(CultureInfo.InvariantCulture) ?? "?"}% connected={change.Device.IsConnected} kind={change.Device.Kind} widget={change.WidgetChanged} notify={change.Notify}");
-        if (change.WidgetChanged) WidgetDevicesChanged?.Invoke();
+        if (change.WidgetChanged) Relayout();
         messages.Debounce(SaveStateTimer, 2000, SaveState);
+    }
+
+    /// <summary>Measure → place → render → show. Cheap enough to call on any change.</summary>
+    private void Relayout()
+    {
+        var devices = registry.WidgetDevices;
+        var bar = taskbar.Current;
+        if (bar is null || devices.Count == 0 || fullscreen)
+        {
+            widget.Hide();
+            return;
+        }
+
+        int width = WidgetRenderer.MeasureWidth(devices.Count, Settings, bar.Dpi);
+        var placement = WidgetLayout.Compute(bar, width, Settings.Widget);
+        if (placement.NotifyNoFit && !notifiedNoFit)
+        {
+            notifiedNoFit = true;
+            Log.Info("Widget", "does not fit on the taskbar");
+            WidgetDidNotFit?.Invoke();
+        }
+        else if (placement.Kind != WidgetPlacementKind.Hidden)
+        {
+            notifiedNoFit = false;
+        }
+
+        var frame = WidgetRenderer.Render(devices, Settings, bar.Dpi, bar.Bar.Height, lightTaskbar, widget.IsHovered);
+        widget.Update(frame, placement);
+        widget.SetTooltip(TooltipText(devices));
+    }
+
+    private string TooltipText(IReadOnlyList<TrackedDevice> devices)
+    {
+        var sb = new StringBuilder();
+        foreach (var d in devices)
+        {
+            if (sb.Length > 0) sb.Append("\r\n");
+            var name = d.Name.Length > MaxTooltipName ? string.Concat(d.Name.AsSpan(0, MaxTooltipName - 1), "…") : d.Name;
+            sb.Append(d.Percent is int p ? Strings.Format("Widget.Tooltip.Line", name, p) : Strings.Format("Widget.Tooltip.Unknown", name));
+        }
+
+        return sb.ToString();
+    }
+
+    private void OnForegroundChanged(HWND foreground)
+    {
+        var bar = taskbar.Current;
+        bool full = bar is not null && FullscreenDetector.IsFullscreenOn(foreground, MonitorBounds(bar));
+        if (full != fullscreen)
+        {
+            fullscreen = full;
+            Relayout();
+        }
+
+        if (fullscreen) return;
+
+        // Start/Search lift the taskbar into a shell-only band while open; re-assert a few times
+        // after the transition so the widget comes back on top (see overlay-spike.md).
+        widget.BringToTop();
+        zorderRetries = 4;
+        messages.Repeat(ZOrderTimer, 150, () =>
+        {
+            widget.BringToTop();
+            if (--zorderRetries <= 0) messages.StopTimer(ZOrderTimer);
+        });
+    }
+
+    private static Core.Geometry.RectI MonitorBounds(TaskbarGeometry bar)
+        => Core.Monitors.MonitorCatalog.Find(bar.MonitorId)?.Bounds ?? bar.Bar;
+
+    private void OnRightClick(int x, int y)
+    {
+        switch (WidgetMenu.Show(widget.Handle, x, y, Strings, Settings.Notifications.MuteAll))
+        {
+            case WidgetMenuCommand.Settings:
+                SettingsLauncher.Open(widget.Bounds);
+                break;
+            case WidgetMenuCommand.ToggleMute:
+                Settings.Notifications.MuteAll = !Settings.Notifications.MuteAll;
+                SaveSettings();
+                break;
+            case WidgetMenuCommand.Exit:
+                PInvoke.PostQuitMessage(0);
+                break;
+        }
+    }
+
+    private void SaveSettings()
+    {
+        try
+        {
+            SettingsStore.Save(AppPaths.SettingsFile, Settings);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("Settings", ex);
+        }
     }
 
     private void SaveState()
@@ -64,16 +189,12 @@ internal sealed class AgentHost : IDisposable
         }
     }
 
-    private void OnOpenPanelRequested()
-    {
-        Log.Info("Agent", "OpenPanelRequested");
-        SettingsLauncher.Open(anchor: null);
-    }
-
     public void Dispose()
     {
         provider.Dispose();
         SaveState();
+        taskbar.Dispose();
+        widget.Dispose();
         messages.Dispose();
     }
 }

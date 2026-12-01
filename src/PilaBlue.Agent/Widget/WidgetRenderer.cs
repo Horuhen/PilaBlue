@@ -88,16 +88,18 @@ internal static class WidgetRenderer
         int by = mid - (bh / 2);
         var outline = v.ColorTarget == IconColorTarget.Outline ? level : fg;
 
-        c.StrokeRect(x, by, bw, bh, stroke, outline);
-        int tipH = bh / 2;
-        c.FillRect(x + bw, mid - (tipH / 2), Scale(TipWidth, dpi), tipH, outline);
+        // Rounded body (radius ~30% of its height), a rounded tip, and a rounded inner fill.
+        double radius = bh * 0.3;
+        c.StrokeRoundedRect(x, by, bw, bh, radius, stroke, outline);
+        int tipH = bh / 2, tipW = Scale(TipWidth, dpi);
+        c.FillRoundedRect(x + bw + Math.Max(1, stroke / 2), mid - (tipH / 2), tipW, tipH, tipW * 0.6, outline);
 
         if (v.ColorTarget == IconColorTarget.Fill)
         {
             int inset = stroke * 2;
             int innerW = bw - (2 * inset);
             int fillW = (int)Math.Round(innerW * v.FillFraction);
-            if (fillW > 0) c.FillRect(x + inset, by + inset, fillW, bh - (2 * inset), level);
+            if (fillW > 0) c.FillRoundedRect(x + inset, by + inset, fillW, bh - (2 * inset), Math.Max(1, radius - inset), level);
         }
         else if (v.Text is not null)
         {
