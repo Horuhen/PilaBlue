@@ -14,6 +14,8 @@
          installed runtime; inside one it does nothing. -->
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+    <!-- Inside the package the framework comes from the manifest; without this the bootstrapper fails (0x80070032). -->
+    <WindowsAppSDKBootstrapAutoInitializeOptions_OnPackageIdentity_NoOp>true</WindowsAppSDKBootstrapAutoInitializeOptions_OnPackageIdentity_NoOp>
     <EnableMsixTooling>true</EnableMsixTooling>
     <DisableXbfLineInfo>true</DisableXbfLineInfo>
     <EnableDefaultPageItems>false</EnableDefaultPageItems>
