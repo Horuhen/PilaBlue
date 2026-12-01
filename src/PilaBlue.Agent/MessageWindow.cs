@@ -19,7 +19,10 @@ internal sealed unsafe class MessageWindow : IDisposable
     private static MessageWindow? instance;
     private static uint openPanelMessage;
 
+    private const uint WmRunQueued = 0x8001; // WM_APP + 1
+
     private readonly Dictionary<nuint, Action> timers = [];
+    private readonly System.Collections.Concurrent.ConcurrentQueue<Action> queued = new();
 
     public MessageWindow()
     {
@@ -49,6 +52,13 @@ internal sealed unsafe class MessageWindow : IDisposable
     public event Action? ThemeChanged;
     public event Action? DisplayChanged;
     public event Action? OpenPanelRequested;
+
+    /// <summary>Queues <paramref name="action"/> to run on this window's (UI) thread. Safe from any thread.</summary>
+    public void Post(Action action)
+    {
+        queued.Enqueue(action);
+        PInvoke.PostMessage(Handle, WmRunQueued, default, default);
+    }
 
     /// <summary>Runs <paramref name="callback"/> once after <paramref name="delayMs"/>, restarting the delay if already pending (debounce).</summary>
     public void Debounce(nuint id, uint delayMs, Action callback)
@@ -116,6 +126,10 @@ internal sealed unsafe class MessageWindow : IDisposable
 
         switch (msg)
         {
+            case WmRunQueued:
+                while (queued.TryDequeue(out var action)) action();
+                return true;
+
             case PInvoke.WM_TIMER:
             {
                 nuint id = wParam.Value & ~RepeatFlag;

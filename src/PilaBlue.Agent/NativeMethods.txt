@@ -17,3 +17,16 @@ WM_DESTROY
 SetTimer
 KillTimer
 WM_TIMER
+GetDC
+ReleaseDC
+CreateCompatibleDC
+DeleteDC
+CreateDIBSection
+SelectObject
+DeleteObject
+CreateFontIndirect
+GetTextExtentPoint32W
+TextOut
+SetBkMode
+SetTextColor
+GdiFlush

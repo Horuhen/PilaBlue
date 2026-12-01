@@ -12,6 +12,8 @@
     <!-- CsWin32 as a build task + no runtime marshalling: AOT-safe P/Invoke and COM. -->
     <CsWin32RunAsBuildTask>true</CsWin32RunAsBuildTask>
     <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+    <!-- Generates WinRT vtables for collections passed to Windows APIs (needed under AOT). -->
+    <CsWinRTAotOptimizerEnabled>Auto</CsWinRTAotOptimizerEnabled>
   </PropertyGroup>
 
   <ItemGroup>

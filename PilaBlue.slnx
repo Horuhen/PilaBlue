@@ -4,6 +4,7 @@
     <Project Path="src/PilaBlue.Core/PilaBlue.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/PilaBlue.Agent.Tests/PilaBlue.Agent.Tests.csproj" />
     <Project Path="tests/PilaBlue.Core.Tests/PilaBlue.Core.Tests.csproj" />
   </Folder>
 </Solution>
