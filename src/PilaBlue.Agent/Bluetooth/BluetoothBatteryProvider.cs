@@ -107,7 +107,7 @@ internal sealed class BluetoothBatteryProvider(Action<Action> post) : IBatteryPr
                 foreach (var e in endpoints)
                 {
                     if (e.Properties.TryGetValue(AepContainerKey, out var c) && c is Guid g && g.ToString("B") == containerId
-                        && e.Properties.TryGetValue(CategoryKey, out var v) && v is string[] a)
+                        && e.Properties.TryGetValue(CategoryKey, out var v) && AsStringArray(v) is { } a)
                     {
                         categories.AddRange(a);
                     }
@@ -131,6 +131,53 @@ internal sealed class BluetoothBatteryProvider(Action<Action> post) : IBatteryPr
         {
             // Fire-and-forget: never let a lookup failure escape; the glyph just stays generic.
             Log.Error("Bluetooth.Category", ex);
+        }
+    }
+
+    /// <summary>
+    /// Reads a string-array property value. In the agent's AOT configuration CsWinRT does not
+    /// unbox WinRT arrays: they arrive as a raw IInspectable wrapping IPropertyValue, not string[].
+    /// </summary>
+    internal static string[]? AsStringArray(object? value) => value switch
+    {
+        string[] a => a,
+        WinRT.IInspectable boxed => PropertyValueStrings(boxed),
+        _ => null,
+    };
+
+    private static readonly Guid IidPropertyValue = new("4BD682DD-7554-40E9-9A9B-82654EDE7E62");
+    private const int PropertyTypeStringArray = 1036;
+    private const int SlotGetType = 6;          // IPropertyValue::get_Type (after the 6 IInspectable slots)
+    private const int SlotGetStringArray = 37;  // IPropertyValue::GetStringArray
+
+    private static unsafe string[]? PropertyValueStrings(WinRT.IInspectable boxed)
+    {
+        if (boxed.ObjRef.TryAs(IidPropertyValue, out IntPtr pv) < 0) return null;
+        try
+        {
+            var vtbl = *(void***)pv;
+            int type;
+            if (((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)vtbl[SlotGetType])(pv, &type) < 0 || type != PropertyTypeStringArray)
+                return null;
+
+            uint length;
+            IntPtr* items;
+            if (((delegate* unmanaged[Stdcall]<IntPtr, uint*, IntPtr**, int>)vtbl[SlotGetStringArray])(pv, &length, &items) < 0)
+                return null;
+
+            var result = new string[length];
+            for (var i = 0; i < length; i++)
+            {
+                result[i] = WinRT.MarshalString.FromAbi(items[i]);
+                WinRT.MarshalString.DisposeAbi(items[i]);
+            }
+
+            System.Runtime.InteropServices.Marshal.FreeCoTaskMem((IntPtr)items);
+            return result;
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.Release(pv);
         }
     }
 
