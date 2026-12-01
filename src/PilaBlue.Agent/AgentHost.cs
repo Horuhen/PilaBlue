@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using PilaBlue.Agent.Bluetooth;
 using PilaBlue.Agent.Notifications;
+using PilaBlue.Agent.Receivers;
 using PilaBlue.Agent.Startup;
 using PilaBlue.Agent.Taskbar;
 using PilaBlue.Agent.Theme;
@@ -24,13 +25,15 @@ internal sealed class AgentHost : IDisposable
     private const nuint RefreshTimer = 11;
     private const nuint ZOrderTimer = 12;
     private const nuint ReloadTimer = 13;
+    private const nuint FirstHoldTimer = 100; // one per group, up to DeviceRegistry.MaxDevices
     private const int MaxTooltipName = 64;
 
     private readonly MessageWindow messages;
     private readonly DeviceRegistry registry;
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1859", Justification = "Providers are pluggable; USB receivers arrive in v2.")]
-    private readonly IBatteryProvider provider;
+    private readonly IBatteryProvider[] providers;
+    private readonly ReceiverBatteryProvider receivers;
+    private readonly Dictionary<string, nuint> holdTimers = new(StringComparer.Ordinal);
 
     private readonly TaskbarObserver taskbar;
     private readonly WidgetWindow widget;
@@ -62,10 +65,15 @@ internal sealed class AgentHost : IDisposable
         taskbar.ForegroundChanged += OnForegroundChanged;
 
         registry = new DeviceRegistry(StateStore.Load(AppPaths.StateFile));
-        provider = new BluetoothBatteryProvider(messages.Post);
-        provider.ReadingChanged += OnReading;
-        provider.Start();
-        messages.Repeat(RefreshTimer, (uint)Settings.ReadIntervalMinutes * 60_000, provider.RefreshAll);
+        receivers = new ReceiverBatteryProvider(messages.Post);
+        providers = [new BluetoothBatteryProvider(messages.Post), receivers];
+        foreach (var p in providers)
+        {
+            p.ReadingChanged += OnReading;
+            p.Start();
+        }
+
+        messages.Repeat(RefreshTimer, (uint)Settings.ReadIntervalMinutes * 60_000, RefreshAll);
 
         settingsWatcher = new FileSystemWatcher(AppPaths.DataDirectory, Path.GetFileName(AppPaths.SettingsFile))
         {
@@ -97,7 +105,33 @@ internal sealed class AgentHost : IDisposable
         Log.Info("Device", $"{change.Device.Name}: {change.Device.Percent?.ToString(CultureInfo.InvariantCulture) ?? "?"}% connected={change.Device.IsConnected} kind={change.Device.Kind} widget={change.WidgetChanged} notify={change.Notify}");
         if (change.WidgetChanged) Relayout();
         if (change.Notify is { } kind) NotifyDevice(change.Device, kind);
+        if (change.DisconnectPending) HoldDisconnect(change.Device.DeviceId);
+
+        // A Bluetooth device going away may have switched to its receiver: look there right away.
+        if (reading.Transport == DeviceTransport.Bluetooth && change.DisconnectPending) receivers.RefreshAll();
         messages.Debounce(SaveStateTimer, 2000, SaveState);
+    }
+
+    /// <summary>Waits before telling the user a device left: it may come back, or reappear through its receiver.</summary>
+    private void HoldDisconnect(string groupId)
+    {
+        if (!holdTimers.TryGetValue(groupId, out var timer))
+            holdTimers[groupId] = timer = FirstHoldTimer + (nuint)(holdTimers.Count % DeviceRegistry.MaxDevices);
+
+        messages.Debounce(timer, DeviceRegistry.DisconnectHoldMs, () =>
+        {
+            receivers.RefreshAll();
+            if (registry.ConfirmDisconnect(groupId, Settings) is { } kind
+                && registry.Groups.FirstOrDefault(g => g.DeviceId == groupId) is { } group)
+            {
+                NotifyDevice(group, kind);
+            }
+        });
+    }
+
+    private void RefreshAll()
+    {
+        foreach (var p in providers) p.RefreshAll();
     }
 
     private void NotifyDevice(TrackedDevice d, NotificationKind kind)
@@ -125,8 +159,10 @@ internal sealed class AgentHost : IDisposable
         Strings = new Localizer(Settings.Language, CultureInfo.CurrentUICulture);
         taskbar.SetMonitor(Settings.Widget.MonitorId);
         if (Settings.ReadIntervalMinutes != previous.ReadIntervalMinutes)
-            messages.Repeat(RefreshTimer, (uint)Settings.ReadIntervalMinutes * 60_000, provider.RefreshAll);
+            messages.Repeat(RefreshTimer, (uint)Settings.ReadIntervalMinutes * 60_000, RefreshAll);
         if (Settings.StartWithWindows != previous.StartWithWindows) _ = StartupTaskManager.ApplyAsync(Settings.StartWithWindows);
+        if (registry.Relink(Settings)) Relayout();
+        messages.Debounce(SaveStateTimer, 2000, SaveState);
         Log.Info("Settings", $"reloaded: style={Settings.IconStyle} position={Settings.Widget.Position} language={Strings.Language}");
         Relayout();
     }
@@ -243,7 +279,7 @@ internal sealed class AgentHost : IDisposable
     public void Dispose()
     {
         settingsWatcher.Dispose();
-        provider.Dispose();
+        foreach (var p in providers) p.Dispose();
         SaveState();
         taskbar.Dispose();
         widget.Dispose();

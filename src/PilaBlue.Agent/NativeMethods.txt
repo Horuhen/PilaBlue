@@ -77,3 +77,9 @@ IUIAutomationElementArray
 IUIAutomationCondition
 UIA_CONTROLTYPE_ID
 PostQuitMessage
+CreateFile
+HidD_SetFeature
+HidD_GetFeature
+HidD_GetPreparsedData
+HidD_FreePreparsedData
+HidP_GetCaps
