@@ -238,6 +238,12 @@ internal sealed unsafe class WidgetWindow : IDisposable
                 RightClicked?.Invoke(pt.X, pt.Y);
                 return true;
 
+            case PInvoke.WM_CLOSE:
+                // A polite close (taskkill without /f, Restart Manager) reaches only visible windows, i.e. this
+                // one: end the agent's message loop instead of living on without a widget.
+                PInvoke.PostQuitMessage(0);
+                return true;
+
             default:
                 return false;
         }

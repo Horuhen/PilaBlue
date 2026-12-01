@@ -152,6 +152,12 @@ internal sealed unsafe class MessageWindow : IDisposable
                 DisplayChanged?.Invoke();
                 return false;
 
+            case PInvoke.WM_CLOSE:
+                // A polite close (taskkill without /f, Restart Manager): end the message loop so the
+                // process exits and releases its single-instance mutex, instead of living on windowless.
+                PInvoke.PostQuitMessage(0);
+                return true;
+
             default:
                 return false;
         }

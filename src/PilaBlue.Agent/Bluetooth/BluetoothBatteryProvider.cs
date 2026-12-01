@@ -37,19 +37,54 @@ internal sealed class BluetoothBatteryProvider(Action<Action> post) : IBatteryPr
 
     public void Start()
     {
-        watcher = DeviceInformation.CreateWatcher(Selector, Properties, DeviceInformationKind.Device);
-        watcher.Added += (_, info) => Merge(info.Id, info.Name, info.Properties);
-        watcher.Updated += (_, update) => Merge(update.Id, null, update.Properties);
-        watcher.EnumerationCompleted += (_, _) => { lock (gate) enumerationCompleted = true; };
-        watcher.Stopped += (_, _) => Log.Info("Bluetooth", $"watcher stopped: {watcher?.Status}");
-        watcher.Start();
+        var w = DeviceInformation.CreateWatcher(Selector, Properties, DeviceInformationKind.Device);
+        w.Added += (_, info) => Merge(info.Id, info.Name, info.Properties);
+        w.Updated += (_, update) => Merge(update.Id, null, update.Properties);
+        w.Removed += (_, update) => Remove(update.Id);
+        w.EnumerationCompleted += (_, _) => { lock (gate) enumerationCompleted = true; };
+        w.Stopped += (_, _) => Log.Info("Bluetooth", $"watcher stopped: {w.Status}");
+        watcher = w;
+        w.Start();
     }
 
     public void RefreshAll()
     {
+        RestartIfStopped();
         string[] ids;
         lock (gate) ids = [.. known.Keys];
         foreach (var id in ids) _ = RefreshAsync(id);
+    }
+
+    /// <summary>
+    /// A watcher stops or aborts when the Bluetooth service restarts; recreate it on the next refresh
+    /// (not from its Stopped event, which would spin while the service is down).
+    /// </summary>
+    private void RestartIfStopped()
+    {
+        if (disposed || watcher is null or { Status: DeviceWatcherStatus.Started or DeviceWatcherStatus.EnumerationCompleted }) return;
+        try
+        {
+            Log.Info("Bluetooth", $"restarting watcher ({watcher.Status})");
+            Start();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Bluetooth.Restart", ex);
+        }
+    }
+
+    /// <summary>The device was unpaired or removed: report it as disconnected and forget it.</summary>
+    private void Remove(string id)
+    {
+        if (disposed) return;
+        BatteryReading reading;
+        lock (gate)
+        {
+            if (!known.Remove(id, out var k)) return;
+            reading = new BatteryReading(id, k.Name, k.Kind, k.Percent, null, false);
+        }
+
+        post(() => ReadingChanged?.Invoke(reading, false));
     }
 
     private async Task RefreshAsync(string id)
