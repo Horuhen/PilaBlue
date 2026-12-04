@@ -27,6 +27,7 @@ internal sealed class AgentHost : IDisposable
     private const nuint ReloadTimer = 13;
     private const nuint FirstHoldTimer = 100; // one per group, up to DeviceRegistry.MaxDevices
     private const int MaxTooltipName = 64;
+    private const int MaxReloadRetries = 10;
 
     /// <summary>Longer than a receiver read that gets no answer (~1.6 s), so its result is in before deciding.</summary>
     private const uint ConfirmAfterReadMs = 2500;
@@ -36,7 +37,7 @@ internal sealed class AgentHost : IDisposable
 
     private readonly IBatteryProvider[] providers;
     private readonly ReceiverBatteryProvider receivers;
-    private readonly Dictionary<string, nuint> holdTimers = new(StringComparer.Ordinal);
+    private readonly TimerIdPool holdTimers = new(FirstHoldTimer, DeviceRegistry.MaxDevices);
 
     private readonly TaskbarObserver taskbar;
     private readonly WidgetWindow widget;
@@ -46,6 +47,8 @@ internal sealed class AgentHost : IDisposable
     private bool lightTaskbar;
     private bool notifiedNoFit;
     private int zorderRetries;
+    private int reloadRetries;
+    private (string Id, Core.Geometry.RectI Bounds)? monitorCache;
 
     public AgentHost()
     {
@@ -56,7 +59,11 @@ internal sealed class AgentHost : IDisposable
         messages = new MessageWindow();
         messages.OpenPanelRequested += () => SettingsLauncher.Open(widget?.Bounds);
         messages.ThemeChanged += () => { lightTaskbar = TaskbarTheme.IsLight(); Relayout(); };
-        messages.DisplayChanged += () => taskbar?.Refresh();
+        messages.DisplayChanged += () =>
+        {
+            monitorCache = null;
+            taskbar?.Refresh();
+        };
 
         widget = new WidgetWindow();
         widget.Clicked += () => SettingsLauncher.Open(widget.Bounds);
@@ -64,7 +71,11 @@ internal sealed class AgentHost : IDisposable
         widget.HoverChanged += Relayout;
 
         taskbar = new TaskbarObserver(messages, Settings.Widget.MonitorId);
-        taskbar.Changed += Relayout;
+        taskbar.Changed += () =>
+        {
+            monitorCache = null;
+            Relayout();
+        };
         taskbar.ForegroundChanged += OnForegroundChanged;
 
         registry = new DeviceRegistry(StateStore.Load(AppPaths.StateFile));
@@ -86,6 +97,14 @@ internal sealed class AgentHost : IDisposable
         settingsWatcher.Changed += onChange;
         settingsWatcher.Created += onChange;
         settingsWatcher.Renamed += (_, _) => onChange(null!, null!);
+        settingsWatcher.Error += (_, e) => messages.Post(() =>
+        {
+            // Buffer overflow or similar: the watcher stops raising events. Restart it and reload once.
+            Log.Error("Settings.Watcher", e.GetException());
+            settingsWatcher.EnableRaisingEvents = false;
+            settingsWatcher.EnableRaisingEvents = true;
+            messages.Debounce(ReloadTimer, 300, ReloadSettings);
+        });
         settingsWatcher.EnableRaisingEvents = true;
 
         WidgetDidNotFit += () => Notify(Strings["Toast.WidgetNoFit.Title"], Strings["Toast.WidgetNoFit.Body"]);
@@ -118,8 +137,11 @@ internal sealed class AgentHost : IDisposable
     /// <summary>Waits before telling the user a device left: it may come back, or reappear through its receiver.</summary>
     private void HoldDisconnect(string groupId)
     {
-        if (!holdTimers.TryGetValue(groupId, out var timer))
-            holdTimers[groupId] = timer = FirstHoldTimer + (nuint)(holdTimers.Count % DeviceRegistry.MaxDevices);
+        if (holdTimers.Acquire(groupId) is not { } timer)
+        {
+            ConfirmDisconnect(groupId); // every timer busy (cannot happen with MaxDevices groups): decide now
+            return;
+        }
 
         // At the end of the hold, read the receivers once more (a 2.4G link can take a few seconds) and
         // decide only after that read has had time to arrive.
@@ -128,13 +150,19 @@ internal sealed class AgentHost : IDisposable
             receivers.RefreshAll();
             messages.Debounce(timer, ConfirmAfterReadMs, () =>
             {
-                if (registry.ConfirmDisconnect(groupId, Settings) is { } kind
-                    && registry.Groups.FirstOrDefault(g => g.DeviceId == groupId) is { } group)
-                {
-                    NotifyDevice(group, kind);
-                }
+                holdTimers.Release(groupId);
+                ConfirmDisconnect(groupId);
             });
         });
+    }
+
+    private void ConfirmDisconnect(string groupId)
+    {
+        if (registry.ConfirmDisconnect(groupId, Settings) is { } kind
+            && registry.Groups.FirstOrDefault(g => g.DeviceId == groupId) is { } group)
+        {
+            NotifyDevice(group, kind);
+        }
     }
 
     private void RefreshAll()
@@ -163,7 +191,16 @@ internal sealed class AgentHost : IDisposable
     private void ReloadSettings()
     {
         var previous = Settings;
-        Settings = SettingsStore.Load(AppPaths.SettingsFile);
+        if (!SettingsStore.TryReload(AppPaths.SettingsFile, out var loaded))
+        {
+            // Held by another process for a moment: keep the current settings and try again shortly.
+            if (++reloadRetries <= MaxReloadRetries) messages.Debounce(ReloadTimer, 1000, ReloadSettings);
+            Log.Info("Settings", $"settings file busy, retry {reloadRetries}");
+            return;
+        }
+
+        reloadRetries = 0;
+        Settings = loaded;
         Strings = new Localizer(Settings.Language, CultureInfo.CurrentUICulture);
         taskbar.SetMonitor(Settings.Widget.MonitorId);
         if (Settings.ReadIntervalMinutes != previous.ReadIntervalMinutes)
@@ -210,7 +247,7 @@ internal sealed class AgentHost : IDisposable
         foreach (var d in devices)
         {
             if (sb.Length > 0) sb.Append("\r\n");
-            var name = d.Name.Length > MaxTooltipName ? string.Concat(d.Name.AsSpan(0, MaxTooltipName - 1), "…") : d.Name;
+            var name = SafeText.Clean(d.Name, MaxTooltipName, "…");
             sb.Append(d.Percent is int p ? Strings.Format("Widget.Tooltip.Line", name, p) : Strings.Format("Widget.Tooltip.Unknown", name));
         }
 
@@ -240,8 +277,14 @@ internal sealed class AgentHost : IDisposable
         });
     }
 
-    private static Core.Geometry.RectI MonitorBounds(TaskbarGeometry bar)
-        => Core.Monitors.MonitorCatalog.Find(bar.MonitorId)?.Bounds ?? bar.Bar;
+    /// <summary>Bounds of the taskbar's monitor, cached: this runs on every foreground and z-order event.</summary>
+    private Core.Geometry.RectI MonitorBounds(TaskbarGeometry bar)
+    {
+        if (monitorCache is { } c && c.Id == bar.MonitorId) return c.Bounds;
+        var bounds = Core.Monitors.MonitorCatalog.Find(bar.MonitorId)?.Bounds ?? bar.Bar;
+        monitorCache = (bar.MonitorId, bounds);
+        return bounds;
+    }
 
     private void OnRightClick(int x, int y)
     {

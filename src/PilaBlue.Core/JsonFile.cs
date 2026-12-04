@@ -14,7 +14,14 @@ public static class JsonFile
     /// </summary>
     public static T? TryRead<T>(string path, JsonTypeInfo<T> info, int maxBytes)
         where T : class
+        => TryRead(path, info, maxBytes, out _);
+
+    /// <summary>Like <see cref="TryRead{T}(string, JsonTypeInfo{T}, int)"/>; <paramref name="accessFailed"/> tells
+    /// whether the file exists but could not be read (locked, denied), as opposed to missing or invalid.</summary>
+    public static T? TryRead<T>(string path, JsonTypeInfo<T> info, int maxBytes, out bool accessFailed)
+        where T : class
     {
+        accessFailed = false;
         try
         {
             var file = new FileInfo(path);
@@ -25,7 +32,12 @@ public static class JsonFile
             if (json.StartsWith(Utf8Bom)) json = json[3..]; // UTF-8 BOM (Windows PowerShell 5, some editors)
             return JsonSerializer.Deserialize(json, info);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            accessFailed = File.Exists(path);
+            return null;
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
             return null;
         }

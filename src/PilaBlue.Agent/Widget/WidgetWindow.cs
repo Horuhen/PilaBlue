@@ -119,8 +119,16 @@ internal sealed unsafe class WidgetWindow : IDisposable
             bmi.bmiHeader.biPlanes = 1;
             bmi.bmiHeader.biBitCount = 32;
 
-            void* bits;
+            void* bits = null;
             var bitmap = PInvoke.CreateDIBSection(mem, &bmi, DIB_USAGE.DIB_RGB_COLORS, &bits, HANDLE.Null, 0);
+            if (bitmap.IsNull || bits is null)
+            {
+                // GDI resources exhausted: skip this frame (the next change redraws) instead of writing through null.
+                if (!bitmap.IsNull) PInvoke.DeleteObject((HGDIOBJ)(nint)bitmap);
+                Log.Info("Widget", "CreateDIBSection failed; frame skipped");
+                return;
+            }
+
             var old = PInvoke.SelectObject(mem, (HGDIOBJ)(nint)bitmap);
             try
             {

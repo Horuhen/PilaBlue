@@ -3,7 +3,7 @@ name: Pages
 # Publishes only the static site/ folder (the privacy policy). docs/ is never published.
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: [main]
     paths: ["site/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 

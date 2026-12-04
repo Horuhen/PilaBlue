@@ -1,5 +1,4 @@
 using System.Security;
-using System.Text;
 
 namespace PilaBlue.Agent.Notifications;
 
@@ -11,16 +10,5 @@ internal static class ToastXml
     public static string Build(string title, string body)
         => $"""<toast><visual><binding template="ToastGeneric"><text>{Clean(title)}</text><text>{Clean(body)}</text></binding></visual></toast>""";
 
-    private static string Clean(string text)
-    {
-        var sb = new StringBuilder(Math.Min(text.Length, MaxFieldLength));
-        foreach (var rune in text.EnumerateRunes())
-        {
-            if (Rune.IsControl(rune)) continue;
-            if (sb.Length + rune.Utf16SequenceLength > MaxFieldLength) break;
-            sb.Append(rune.ToString());
-        }
-
-        return SecurityElement.Escape(sb.ToString());
-    }
+    private static string Clean(string text) => SecurityElement.Escape(SafeText.Clean(text, MaxFieldLength));
 }

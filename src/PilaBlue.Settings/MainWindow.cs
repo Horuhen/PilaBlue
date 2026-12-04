@@ -47,6 +47,7 @@ internal sealed partial class MainWindow : Window
         strings = new Localizer(session.Current.Language, CultureInfo.CurrentUICulture);
         pages = new PanelPages(session, () => strings, OnLanguageChanged);
         session.DevicesChanged += () => { if (SelectedTab == 0 || SelectedTab == 4) ShowTab(SelectedTab); };
+        session.SettingsChanged += OnLanguageChanged; // reload texts and redraw the open tab with the new values
 
         BuildLayout();
         Content = root;

@@ -21,6 +21,35 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void TryReload_LockedFile_ReportsFailure()
+    {
+        var path = dir.File("settings.json");
+        File.WriteAllText(path, """{ "ReadIntervalMinutes": 9 }""");
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.False(SettingsStore.TryReload(path, out _));
+    }
+
+    [Fact]
+    public void TryReload_ReadableFile_ReturnsIt()
+    {
+        var path = dir.File("settings.json");
+        File.WriteAllText(path, """{ "ReadIntervalMinutes": 9 }""");
+        Assert.True(SettingsStore.TryReload(path, out var s));
+        Assert.Equal(9, s.ReadIntervalMinutes);
+    }
+
+    [Fact]
+    public void TryReload_MissingOrCorrupt_ReturnsDefaults()
+    {
+        Assert.True(SettingsStore.TryReload(dir.File("missing.json"), out var missing));
+        Assert.Equivalent(new AppSettings(), missing);
+        var path = dir.File("settings.json");
+        File.WriteAllText(path, "{ not json");
+        Assert.True(SettingsStore.TryReload(path, out var corrupt));
+        Assert.Equivalent(new AppSettings(), corrupt);
+    }
+
+    [Fact]
     public void Load_SettingsWithoutSeparatedDevices_IsEmpty()
     {
         var path = dir.File("settings.json");
