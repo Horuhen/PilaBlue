@@ -5,7 +5,9 @@
     1. Publishes the agent (NativeAOT) to the layout root and the panel to layout\Settings.
     2. Copies the manifest (with Version and ProcessorArchitecture set), logos and localized strings.
     3. Builds resources.pri, then packs artifacts\PilaBlue_<arch>.msix.
-    4. With -Sign, signs it with the development certificate from tools\new-dev-cert.ps1.
+    4. With -Sign, signs it with the development certificate from tools\new-dev-cert.ps1; the package's
+       Publisher becomes the certificate's subject so it installs locally. Without -Sign the package keeps
+       the Store identity and is ready to upload to Partner Center (the Store signs it).
     The panel depends on the Windows App SDK runtime framework package (declared in the manifest).
 .EXAMPLE
     .\tools\package.ps1 -Arch x64 -Sign
@@ -16,7 +18,8 @@ param(
     [string]$Arch = 'x64',
     [string]$Version = '1.0.0.0',
     [switch]$Sign,
-    [securestring]$PfxPassword
+    [securestring]$PfxPassword,
+    [string]$DevPublisher = 'CN=PilaBlueDev'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -60,6 +63,7 @@ Write-Host '== Manifest, logos and strings'
 [xml]$manifest = Get-Content (Join-Path $root 'packaging\Package.appxmanifest') -Raw
 $manifest.Package.Identity.Version = $Version
 $manifest.Package.Identity.ProcessorArchitecture = $Arch
+if ($Sign) { $manifest.Package.Identity.Publisher = $DevPublisher }   # must match the signing certificate
 $manifest.Save((Join-Path $layout 'AppxManifest.xml'))
 Copy-Item (Join-Path $root 'packaging\Assets') (Join-Path $layout 'Assets') -Recurse
 Copy-Item (Join-Path $root 'packaging\Strings') (Join-Path $layout 'Strings') -Recurse
