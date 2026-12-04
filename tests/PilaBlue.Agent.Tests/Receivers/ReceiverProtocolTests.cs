@@ -63,11 +63,12 @@ public class ReceiverProtocolTests
         Assert.Equal(3, ch.Gets);
     }
 
+    // Verified on hardware: the receiver keeps answering 0xA0 while the mouse sleeps (or is off).
     [Fact]
-    public void ReadBattery_AlwaysNotReady_ReturnsDisconnectedAfter31Reads()
+    public void ReadBattery_AlwaysNotReady_ReturnsAsleepAfter31Reads()
     {
         var ch = new FakeChannel(NotReady) { RepeatLast = true };
-        Assert.IsType<ReceiverRead.Disconnected>(ReceiverProtocol.ReadBattery(ch, _ => { }));
+        Assert.IsType<ReceiverRead.Asleep>(ReceiverProtocol.ReadBattery(ch, _ => { }));
         Assert.Equal(31, ch.Gets);
     }
 

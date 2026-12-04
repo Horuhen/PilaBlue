@@ -119,11 +119,18 @@ internal sealed class ReceiverBatteryProvider(Action<Action> post) : IBatteryPro
         switch (result)
         {
             case ReceiverRead.Battery b:
+                // The first answer after start-up (often when a sleeping mouse first moves) is part of the
+                // initial scan: the device was already on, so it must not raise a "connected" notification.
+                initial |= r.LastPercent is null;
                 r.LastPercent = b.Percent;
                 reading = new BatteryReading(r.Id, r.Name, r.Kind, b.Percent, b.Charging, true, DeviceTransport.Receiver);
                 break;
             case ReceiverRead.Disconnected:
                 reading = new BatteryReading(r.Id, r.Name, r.Kind, r.LastPercent, null, false, DeviceTransport.Receiver);
+                break;
+            case ReceiverRead.Asleep:
+                // Idle or off (the receiver cannot tell): the registry keeps the last state.
+                reading = new BatteryReading(r.Id, r.Name, r.Kind, null, null, false, DeviceTransport.Receiver, Asleep: true);
                 break;
             default:
                 return;

@@ -27,8 +27,11 @@ internal abstract record ReceiverRead
 
     public sealed record Battery(int Percent, bool Charging) : ReceiverRead;
 
-    /// <summary>No device answers through the receiver, or the receiver is gone.</summary>
+    /// <summary>The receiver cannot be reached (unplugged, I/O error).</summary>
     public sealed record Disconnected : ReceiverRead;
+
+    /// <summary>The receiver answers but the device does not: it sleeps (idle) or is switched off.</summary>
+    public sealed record Asleep : ReceiverRead;
 
     /// <summary>The reply belonged to something else; keep the last known reading.</summary>
     public sealed record Unchanged : ReceiverRead;
@@ -91,7 +94,7 @@ internal static class ReceiverProtocol
                     notReady++;
                     break;
                 case ReplyStatus.NotReady:
-                    return new ReceiverRead.Disconnected();
+                    return new ReceiverRead.Asleep();
                 case ReplyStatus.Resend when resends < MaxResends:
                     resends++;
                     if (!channel.TrySetFeature(BatteryQuery())) return new ReceiverRead.Disconnected();

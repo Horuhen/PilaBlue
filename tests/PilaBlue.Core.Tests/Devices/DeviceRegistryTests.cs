@@ -112,6 +112,53 @@ public class DeviceRegistryTests
         Assert.False(reg.Apply(Mouse(38, connected: false), false, settings).ReceiverCheckNeeded);
     }
 
+    private static BatteryReading RxAsleep(string id = "rx1", string name = "Sample Mouse 2.4G")
+        => new(id, name, DeviceKind.Mouse, null, null, false, DeviceTransport.Receiver, Asleep: true);
+
+    [Fact]
+    public void AsleepReading_AfterConnected_KeepsConnectedAndPercent()
+    {
+        var reg = new DeviceRegistry(new DeviceState());
+        reg.Apply(Rx(37), true, settings);
+        var change = reg.Apply(RxAsleep(), false, settings);
+        Assert.Null(change.Notify);
+        Assert.False(change.DisconnectPending);
+        Assert.True(change.Device.IsConnected);
+        Assert.Equal(37, change.Device.Percent);
+    }
+
+    [Fact]
+    public void AsleepReading_WhileBluetoothMemberConnected_ReceiverGoesOffline()
+    {
+        var reg = new DeviceRegistry(new DeviceState());
+        reg.Apply(Rx(37), true, settings);
+        reg.Apply(Mouse(38), false, settings);           // switched to Bluetooth
+        var change = reg.Apply(RxAsleep(), false, settings);
+        Assert.Null(change.Notify);
+        Assert.Equal(DeviceTransport.Bluetooth, change.Device.Transport);
+        Assert.False(reg.Devices.Single(d => d.DeviceId == "rx1").IsConnected);
+    }
+
+    [Fact]
+    public void AsleepReading_NeverConnected_StaysOffline()
+    {
+        var reg = new DeviceRegistry(new DeviceState());
+        var change = reg.Apply(RxAsleep(), true, settings);
+        Assert.False(change.Device.IsConnected);
+        Assert.False(change.Device.ShownInWidget);
+    }
+
+    [Fact]
+    public void OfflineReceivers_ListsReceiversWhoseGroupIsOffline()
+    {
+        var reg = new DeviceRegistry(new DeviceState());
+        reg.Apply(Mouse(38, connected: false), true, settings);
+        reg.Apply(RxAsleep(), true, settings);
+        Assert.Equal(["rx1"], reg.OfflineReceivers);
+        reg.Apply(Mouse(38), false, settings);           // visible through Bluetooth: no need to watch the receiver
+        Assert.Empty(reg.OfflineReceivers);
+    }
+
     [Fact]
     public void SeparatedReceiver_TwoGroups()
     {

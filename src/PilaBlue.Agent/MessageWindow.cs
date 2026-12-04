@@ -53,6 +53,9 @@ internal sealed unsafe class MessageWindow : IDisposable
     public event Action? DisplayChanged;
     public event Action? OpenPanelRequested;
 
+    /// <summary>WM_INPUT, only while someone registered for raw input on this window.</summary>
+    public event Action<LPARAM>? RawInput;
+
     /// <summary>Queues <paramref name="action"/> to run on this window's (UI) thread. Safe from any thread.</summary>
     public void Post(Action action)
     {
@@ -151,6 +154,10 @@ internal sealed unsafe class MessageWindow : IDisposable
             case PInvoke.WM_DISPLAYCHANGE:
                 DisplayChanged?.Invoke();
                 return false;
+
+            case PInvoke.WM_INPUT:
+                RawInput?.Invoke(lParam);
+                return false; // DefWindowProc frees the input buffer
 
             case PInvoke.WM_CLOSE:
                 // A polite close (taskkill without /f, Restart Manager): end the message loop so the

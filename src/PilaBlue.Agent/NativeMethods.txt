@@ -83,3 +83,8 @@ HidD_GetFeature
 HidD_GetPreparsedData
 HidD_FreePreparsedData
 HidP_GetCaps
+RegisterRawInputDevices
+GetRawInputData
+GetRawInputDeviceInfo
+RAWINPUTHEADER
+WM_INPUT

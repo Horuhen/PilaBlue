@@ -37,6 +37,7 @@ internal sealed class AgentHost : IDisposable
 
     private readonly IBatteryProvider[] providers;
     private readonly ReceiverBatteryProvider receivers;
+    private readonly ReceiverWake receiverWake;
     private readonly TimerIdPool holdTimers = new(FirstHoldTimer, DeviceRegistry.MaxDevices);
 
     private readonly TaskbarObserver taskbar;
@@ -80,6 +81,9 @@ internal sealed class AgentHost : IDisposable
 
         registry = new DeviceRegistry(StateStore.Load(AppPaths.StateFile));
         receivers = new ReceiverBatteryProvider(messages.Post);
+        receiverWake = new ReceiverWake(messages.Handle, ReceiverBatteryProvider.Supported);
+        messages.RawInput += receiverWake.OnRawInput;
+        receiverWake.Woke += receivers.RefreshAll;
         providers = [new BluetoothBatteryProvider(messages.Post), receivers];
         foreach (var p in providers)
         {
@@ -131,6 +135,9 @@ internal sealed class AgentHost : IDisposable
 
         // A Bluetooth device going away may have switched to its receiver (or back): look there right away.
         if (change.ReceiverCheckNeeded) receivers.RefreshAll();
+
+        // A receiver whose device is not visible may just be asleep: re-read it when its mouse moves.
+        receiverWake.SetListening(registry.OfflineReceivers.Count > 0);
         messages.Debounce(SaveStateTimer, 2000, SaveState);
     }
 
@@ -207,6 +214,7 @@ internal sealed class AgentHost : IDisposable
             messages.Repeat(RefreshTimer, (uint)Settings.ReadIntervalMinutes * 60_000, RefreshAll);
         if (Settings.StartWithWindows != previous.StartWithWindows) _ = StartupTaskManager.ApplyAsync(Settings.StartWithWindows);
         if (registry.Relink(Settings)) Relayout();
+        receiverWake.SetListening(registry.OfflineReceivers.Count > 0);
         messages.Debounce(SaveStateTimer, 2000, SaveState);
         Log.Info("Settings", $"reloaded: style={Settings.IconStyle} position={Settings.Widget.Position} language={Strings.Language}");
         Relayout();
@@ -330,6 +338,7 @@ internal sealed class AgentHost : IDisposable
     public void Dispose()
     {
         settingsWatcher.Dispose();
+        receiverWake.SetListening(false);
         foreach (var p in providers) p.Dispose();
         SaveState();
         taskbar.Dispose();

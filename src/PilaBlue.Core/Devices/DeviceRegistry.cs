@@ -73,6 +73,12 @@ public sealed class DeviceRegistry
     /// <summary>Logical devices (groups), in first-seen order of their first member.</summary>
     public IReadOnlyList<TrackedDevice> Groups => devices.Select(d => GroupIdOf(d.DeviceId)).Distinct(StringComparer.Ordinal).Select(BuildGroup).ToList();
 
+    /// <summary>Receiver devices reported this run whose group is not visible (asleep, off or never read).</summary>
+    public IReadOnlyList<string> OfflineReceivers => devices
+        .Where(d => d.Transport == DeviceTransport.Receiver && d.SeenThisRun && !BuildGroup(GroupIdOf(d.DeviceId)).IsConnected)
+        .Select(d => d.DeviceId)
+        .ToList();
+
     /// <summary>Groups the widget shows, in first-seen order.</summary>
     public IReadOnlyList<TrackedDevice> WidgetDevices => Groups.Where(d => d.ShownInWidget).ToList();
 
@@ -89,11 +95,21 @@ public sealed class DeviceRegistry
 
         if (!string.IsNullOrEmpty(reading.Name)) device.Name = reading.Name;
         if (isNew || reading.Kind != DeviceKind.Generic) device.Kind = reading.Kind;
-        device.Percent = reading.Percent is null ? null : Math.Clamp(reading.Percent.Value, 0, 100);
-        device.IsCharging = reading.IsCharging;
-        device.IsConnected = reading.IsConnected;
         device.Transport = reading.Transport;
-        device.UpdatedAt = ++sequence;
+        if (reading.Asleep)
+        {
+            // Idle or off: nothing new to show. It cannot be in use if its counterpart is online.
+            string current = GroupIdOf(device.DeviceId);
+            bool otherOnline = devices.Exists(d => d != device && d.IsConnected && GroupIdOf(d.DeviceId) == current);
+            device.IsConnected = device.IsConnected && !otherOnline;
+        }
+        else
+        {
+            device.Percent = reading.Percent is null ? null : Math.Clamp(reading.Percent.Value, 0, 100);
+            device.IsCharging = reading.IsCharging;
+            device.IsConnected = reading.IsConnected;
+            device.UpdatedAt = ++sequence;
+        }
 
         string groupId = GroupIdOf(device.DeviceId);
         if (!device.SeenThisRun)
