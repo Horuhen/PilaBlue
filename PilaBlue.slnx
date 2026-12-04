@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PilaBlue.Agent/PilaBlue.Agent.csproj" />
+    <Project Path="src/PilaBlue.Core/PilaBlue.Core.csproj" />
+    <Project Path="src/PilaBlue.Settings/PilaBlue.Settings.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PilaBlue.Agent.Tests/PilaBlue.Agent.Tests.csproj" />
+    <Project Path="tests/PilaBlue.Core.Tests/PilaBlue.Core.Tests.csproj" />
+  </Folder>
+</Solution>
